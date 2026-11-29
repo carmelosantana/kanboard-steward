@@ -35,6 +35,7 @@ class FeatureGate extends Base
         'StewardExploreController::index' => 'explore',
         'StewardExploreController::show' => 'explore',
         'StewardTestEmailController::send' => 'test_email',
+        'StewardTestEmailController::sendJson' => 'test_email',
         'StewardBannerController::show' => 'banner',
         'StewardBannerController::save' => 'banner',
         'StewardBannerController::dismiss' => 'banner',

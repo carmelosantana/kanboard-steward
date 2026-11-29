@@ -64,6 +64,7 @@ class Plugin extends Base
         $this->route->addRoute('steward/project/:project_id/page/save', 'StewardProjectSettingsController', 'save', 'Steward');
         $this->route->addRoute('steward/project/:project_id/home', 'StewardProjectHomeController', 'show', 'Steward');
         $this->route->addRoute('steward/test-email', 'StewardTestEmailController', 'send', 'Steward');
+        $this->route->addRoute('steward/test-email/json', 'StewardTestEmailController', 'sendJson', 'Steward');
         $this->route->addRoute('steward/banner', 'StewardBannerController', 'show', 'Steward');
         $this->route->addRoute('steward/banner/save', 'StewardBannerController', 'save', 'Steward');
         $this->route->addRoute('steward/banner/dismiss', 'StewardBannerController', 'dismiss', 'Steward');
@@ -154,18 +155,14 @@ class Plugin extends Base
         return trim((string) ($user['email'] ?? ''));
     }
 
-    /** Which page shows the test-email button: 'email' (core's), '' (Steward settings) or null (neither). */
+    /** The external test form is needed only inside core's Email settings form. */
     public function testEmailRedirect(): ?string
     {
         if (! $this->userSession->isAdmin()) {
             return null;
         }
         $page = strtolower($this->router->getController().'::'.$this->router->getAction());
-        return match ($page) {
-            'configcontroller::email' => 'email',
-            'stewardsettingscontroller::show' => '',
-            default => null,
-        };
+        return $page === 'configcontroller::email' ? 'email' : null;
     }
 
     /**

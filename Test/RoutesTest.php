@@ -26,6 +26,7 @@ class RoutesTest extends StewardTestCase
         'steward/project/1/page/save' => ['StewardProjectSettingsController', 'save', 'project_pages'],
         'steward/project/1/home' => ['StewardProjectHomeController', 'show', 'project_pages'],
         'steward/test-email' => ['StewardTestEmailController', 'send', 'test_email'],
+        'steward/test-email/json' => ['StewardTestEmailController', 'sendJson', 'test_email'],
         'steward/banner' => ['StewardBannerController', 'show', 'banner'],
         'steward/banner/save' => ['StewardBannerController', 'save', 'banner'],
         'steward/banner/dismiss' => ['StewardBannerController', 'dismiss', 'banner'],
@@ -81,7 +82,7 @@ class RoutesTest extends StewardTestCase
     /** Every route Steward adds is in the table above. */
     public function testTheTableCoversEveryStewardRoute(): void
     {
-        preg_match_all("/->addRoute\\('([^']+)', '(Steward[A-Za-z]+)', '([a-z]+)', 'Steward'\\)/",
+        preg_match_all("/->addRoute\\('([^']+)', '(Steward[A-Za-z]+)', '([A-Za-z]+)', 'Steward'\\)/",
             file_get_contents(__DIR__.'/../Plugin.php'), $m, PREG_SET_ORDER);
         $added = array_map(fn ($row) => $row[2].'::'.$row[3], $m);
         $listed = array_map(fn ($row) => $row[0].'::'.$row[1], array_values(self::ROUTES));

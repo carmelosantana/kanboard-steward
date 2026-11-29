@@ -107,18 +107,18 @@ class TestEmailTest extends StewardTestCase
         $this->container['memoryCache']->flush();
     }
 
-    private function send(array $post = [], bool $csrf = true, string $method = 'POST', array $get = []): StewardBrandingResponse
+    private function send(array $post = [], bool $csrf = true, string $method = 'POST', array $get = [], string $action = 'send'): StewardBrandingResponse
     {
         if ($csrf) {
             $post['csrf_token'] = $this->container['token']->getCSRFToken();
         }
         unset($this->container['request']);
         $this->container['request'] = new Request($this->container, ['REQUEST_METHOD' => $method],
-            $get + ['controller' => 'StewardTestEmailController', 'action' => 'send', 'plugin' => 'Steward'], $post, [], []);
+            $get + ['controller' => 'StewardTestEmailController', 'action' => $action, 'plugin' => 'Steward'], $post, [], []);
         $response = new StewardBrandingResponse($this->container);
         unset($this->container['response']);
         $this->container['response'] = $response;
-        (new StewardTestEmailController($this->container))->send();
+        (new StewardTestEmailController($this->container))->$action();
         return $response;
     }
 
@@ -151,29 +151,29 @@ class TestEmailTest extends StewardTestCase
 
     // --- access -----------------------------------------------------------------------------------------
 
-    public function testNonAdminIsRefused(): void
+    public function testBothTestEmailRoutesRequireAdminCsrfAndPost(): void
     {
-        $manager = (new UserModel($this->container))->create(['username' => 'mia', 'role' => Role::APP_MANAGER, 'email' => 'mia@example.test']);
-        $this->loginAs($manager);
-        try {
-            $this->send();
-            $this->fail('expected AccessForbiddenException');
-        } catch (AccessForbiddenException) {
-        }
-        $this->assertSame([], StewardFakeTransport::$sent);
-        $this->assertSame([], $this->auditRows());
-    }
-
-    public function testMissingCsrfOrGetIsRefused(): void
-    {
-        foreach ([[false, 'POST'], [true, 'GET']] as [$csrf, $method]) {
-            try {
-                $this->send([], $csrf, $method);
-                $this->fail('expected AccessForbiddenException');
-            } catch (AccessForbiddenException) {
+        $manager = (int) $this->container['userModel']->create(['username' => 'mia', 'role' => Role::APP_MANAGER]);
+        foreach (['send', 'sendJson'] as $action) {
+            $this->assertSame([Role::APP_ADMIN], $this->container['applicationAccessMap']->getRoles('StewardTestEmailController', $action));
+            $this->assertSame('blocked', (new SwitchActionTable())->classify('Steward', 'StewardTestEmailController', $action));
+            foreach ([
+                [self::ADMIN, [], true, 'GET'],
+                [self::ADMIN, [], false, 'POST'],
+                [self::ADMIN, ['csrf_token' => 'wrong'], false, 'POST'],
+                [$manager, [], true, 'POST'],
+            ] as [$user, $post, $csrf, $method]) {
+                $this->loginAs($user);
+                try {
+                    $this->send($post, $csrf, $method, action: $action);
+                    $this->fail($action.' should throw AccessForbiddenException');
+                } catch (AccessForbiddenException) {
+                    // Core handles this exception as HTTP 403.
+                }
             }
         }
         $this->assertSame([], StewardFakeTransport::$sent);
+        $this->assertSame([], $this->auditRows());
     }
 
     public function testFeatureOffAnswersTheFixed404(): void
@@ -189,11 +189,41 @@ class TestEmailTest extends StewardTestCase
 
     // --- recipient --------------------------------------------------------------------------------------
 
-    public function testPostedRecipientIsIgnored(): void
+    public function testTestEmailRecipientComesFromTheServer(): void
     {
-        $this->send(['to' => 'victim@example.test', 'email' => 'victim@example.test']);
+        foreach (['send', 'sendJson'] as $action) {
+            $this->allowNextSend();
+            $this->send(array_fill_keys(['recipient', 'to', 'email'], 'victim@example.test'), action: $action);
+        }
+        $this->assertSame(['admin@example.test', 'admin@example.test'], array_column(StewardFakeTransport::$sent, 'recipientEmail'));
+    }
+
+    public function testJsonTestEmailSharesTheCooldown(): void
+    {
+        $this->send();
+        $result = json_decode($this->send(action: 'sendJson')->body(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertFalse($result['ok']);
+        $this->assertMatchesRegularExpression('/^Wait (?:[1-9]|[12][0-9]|30) s before sending another test$/', $result['message']);
         $this->assertCount(1, StewardFakeTransport::$sent);
-        $this->assertSame('admin@example.test', StewardFakeTransport::$sent[0]['recipientEmail']);
+        $this->assertCount(1, $this->auditRows());
+
+        $this->allowNextSend();
+        $result = json_decode($this->send(action: 'sendJson')->body(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(['ok' => true, 'message' => 'Handed to stewardfake without error — check your inbox'], $result);
+        $this->send();
+        $this->assertMatchesRegularExpression('/^Wait (?:[1-9]|[12][0-9]|30) s before sending another test$/', $this->flash()['failure']);
+        $this->assertCount(2, StewardFakeTransport::$sent);
+        $this->assertCount(2, $this->auditRows());
+    }
+
+    public function testTestEmailMessageHidesTransportDetails(): void
+    {
+        StewardThrowingTransport::$message = 'SMTP rejected password=hunter2 with server reply 535 mailbox unavailable';
+        $this->container['configModel']->save(['mail_transport' => 'stewardthrow']);
+        $this->container['memoryCache']->flush();
+        $result = json_decode($this->send(action: 'sendJson')->body(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertFalse($result['ok']);
+        $this->assertMatchesRegularExpression('/^The test email failed \(ref [0-9a-f]{8}\)$/', $result['message']);
     }
 
     public function testEmptyProfileEmailIsRefused(): void
@@ -213,7 +243,7 @@ class TestEmailTest extends StewardTestCase
         session_set('flash', []);
         $this->send();
         $this->assertCount(1, StewardFakeTransport::$sent);
-        $this->assertSame('Please wait a few seconds', $this->flash()['failure'] ?? null);
+        $this->assertMatchesRegularExpression('/^Wait \d+ s before sending another test$/', $this->flash()['failure'] ?? '');
         $this->assertCount(1, $this->auditRows());
 
         $this->allowNextSend();
@@ -242,7 +272,7 @@ class TestEmailTest extends StewardTestCase
         session_set('flash', []);
         $this->send();
         $this->assertSame([], StewardFakeTransport::$sent);
-        $this->assertSame('Please wait a few seconds', $this->flash()['failure'] ?? null);
+        $this->assertMatchesRegularExpression('/^Wait \d+ s before sending another test$/', $this->flash()['failure'] ?? '');
     }
 
     // --- outcomes ---------------------------------------------------------------------------------------
@@ -344,7 +374,7 @@ class TestEmailTest extends StewardTestCase
 
     // --- button -----------------------------------------------------------------------------------------
 
-    public function testButtonRendersOnCoreEmailPageAndInStewardSettings(): void
+    public function testButtonRendersOnCoreEmailPageWithRedirectOnly(): void
     {
         $html = $this->container['template']->render('Steward:config/test_email', ['steward_test_email_to' => 'admin@example.test']);
         $this->assertStringContainsString('form="steward-test-email-form"', $html);
@@ -352,6 +382,11 @@ class TestEmailTest extends StewardTestCase
         $this->assertStringNotContainsString('disabled', $html);
         $this->assertNotEmpty($this->container['hook']->getListeners('template:config:email'));
 
+        $this->assertStringNotContainsString('data-test-url', $html);
+    }
+
+    public function testTestEmailButtonWorksWithoutJs(): void
+    {
         $settings = $this->container['template']->render('Steward:config/settings', [
             'values' => array_merge(array_map('strval', \Kanboard\Plugin\Steward\Model\SettingsSchema::defaults()), ['steward_test_email' => '1']),
             'features' => \Kanboard\Plugin\Steward\Model\SettingsSchema::FEATURES,
@@ -359,10 +394,23 @@ class TestEmailTest extends StewardTestCase
             'login_links_forced_off' => false,
             'steward_test_email_to' => 'admin@example.test',
         ]);
-        $this->assertStringContainsString('form="steward-test-email-form"', $settings);
+        $document = \Dom\HTMLDocument::createFromString($settings, LIBXML_NOERROR);
+        $form = $document->querySelector('form#steward-test-email-form[method="post"]');
+        $button = $document->querySelector('[data-slot="test-action"] button[type="submit"][form="steward-test-email-form"][data-test-url]');
+        $this->assertNotNull($button);
+        $this->assertNotNull($form);
+        $this->assertTrue($form->contains($button));
+        $this->assertStringContainsString('action=sendJson', $button->getAttribute('data-test-url'));
+        $this->assertStringContainsString('action=send&', $form->getAttribute('action'));
+        $csrf = $form->querySelector('input[name="csrf_token"]')->getAttribute('value');
+        $payload = ['csrf_token' => $csrf];
+        $this->assertTrue(json_decode($this->send($payload, false, action: 'sendJson')->body(), true)['ok']);
+        $this->allowNextSend();
+        $this->assertStringContainsString('StewardSettingsController', $this->send($payload, false)->headers()['Location'] ?? '');
+        $this->assertCount(2, StewardFakeTransport::$sent);
     }
 
-    /** The submitted form sits outside the page's own form, on the two pages that show the button, for admins. */
+    /** The core Email button submits an external form rendered for admins. */
     public function testHiddenFormRendersAtThePageBottomOnlyWhereTheButtonIs(): void
     {
         $bottom = function (string $controller, string $action): string {
@@ -378,8 +426,7 @@ class TestEmailTest extends StewardTestCase
         $this->assertStringContainsString('name="csrf_token"', $email);
 
         $settings = $bottom('StewardSettingsController', 'show');
-        $this->assertStringContainsString('id="steward-test-email-form"', $settings);
-        $this->assertStringNotContainsString('redirect=email', $settings);
+        $this->assertStringNotContainsString('steward-test-email-form', $settings);
 
         $this->assertStringNotContainsString('steward-test-email-form', $bottom('DashboardController', 'show'));
 

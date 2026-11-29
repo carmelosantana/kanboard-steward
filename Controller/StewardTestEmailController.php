@@ -19,35 +19,56 @@ class StewardTestEmailController extends BaseController
 
     public function send(): void
     {
-        if (! $this->featureOn()) {
+        $result = $this->sendTestEmail();
+        if ($result === null) {
             return;
         }
-        if (! $this->userSession->isAdmin()) {
+        if ($result['ok']) {
+            $this->flash->success($result['message']);
+        } else {
+            $this->flash->failure($result['message']);
+        }
+        $this->redirectBack();
+    }
+
+    public function sendJson(): void
+    {
+        $result = $this->sendTestEmail();
+        if ($result !== null) {
+            $this->response->json($result);
+        }
+    }
+
+    /** @return array{ok: bool, message: string}|null Null when the feature is off and a 404 was sent. */
+    private function sendTestEmail(): ?array
+    {
+        if (! $this->featureOn()) {
+            return null;
+        }
+        if (! $this->userSession->isAdmin() || ! $this->request->isPost()) {
             throw new AccessForbiddenException();
         }
-        if (! $this->request->isPost()) {
+        // The settings kit can test again from the same page. Core Email still submits a single-use token.
+        $csrf = $this->request->getRawValue('csrf_token');
+        if (! is_string($csrf) || (! $this->token->validateReusableCSRFToken($csrf) && ! $this->token->validateCSRFToken($csrf))) {
             throw new AccessForbiddenException();
         }
-        // Only the token is read: any posted recipient field is never looked at (Decision 10).
-        $this->checkCSRFForm();
 
         $userId = (int) $this->userSession->getId();
         $user = $this->userModel->getById($userId);
         $email = trim((string) ($user['email'] ?? ''));
         if ($email === '') {
-            $this->flash->failure(t('Add an email address to your profile first'));
-            $this->redirectBack();
-            return;
+            return ['ok' => false, 'message' => t('Add an email address to your profile first')];
         }
 
         $last = (int) $this->userMetadataModel->get($userId, self::METADATA_KEY, 0);
-        if (time() - $last < self::COOLDOWN) {
-            $this->flash->failure(t('Please wait a few seconds'));
-            $this->redirectBack();
-            return;
+        $now = time();
+        $wait = self::COOLDOWN - ($now - $last);
+        if ($wait > 0) {
+            return ['ok' => false, 'message' => t('Wait %d s before sending another test', $wait)];
         }
         // Before sending, so a slow or failed send still counts.
-        $this->userMetadataModel->save($userId, [self::METADATA_KEY => (string) time()]);
+        $this->userMetadataModel->save($userId, [self::METADATA_KEY => (string) $now]);
 
         $transport = (string) $this->helper->mail->getMailTransport();
         $ref = bin2hex(random_bytes(4));
@@ -68,13 +89,13 @@ class StewardTestEmailController extends BaseController
 
         $this->container['stewardAudit']->logInternal('email.test', $userId, null, ['transport' => $transport, 'ok' => $ok, 'ref' => $ref]);
 
-        if ($ok) {
-            // Core's SMTP and mail transports log failures instead of throwing, so "handed to" is all we know.
-            $this->flash->success(t('Handed to %s without error — check your inbox', $transport));
-        } else {
-            $this->flash->failure(t('The test email failed (ref %s)', $ref));
-        }
-        $this->redirectBack();
+        // Core's SMTP and mail transports log failures instead of throwing, so "handed to" is all we know.
+        return [
+            'ok' => $ok,
+            'message' => $ok
+                ? t('Handed to %s without error — check your inbox', $transport)
+                : t('The test email failed (ref %s)', $ref),
+        ];
     }
 
     /** The exception chain's messages, credentials (and the configured SMTP login) redacted. */

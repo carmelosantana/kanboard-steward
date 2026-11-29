@@ -39,9 +39,6 @@ $labels = [
             <?php endif ?>
             <p class="form-help"><?= t('Admins can create a one-time link that signs a user in once, within %d minutes.', intdiv(\Kanboard\Plugin\Steward\Model\LoginLinks::LIFETIME, 60)) ?></p>
         <?php endif ?>
-        <?php if ($feature === 'test_email' && $this->app->stewardFeatures->isEnabled('test_email')): ?>
-            <?= $this->render('Steward:config/test_email', ['steward_test_email_to' => $steward_test_email_to ?? '']) ?>
-        <?php endif ?>
     </fieldset>
     <?php endforeach ?>
 
@@ -56,3 +53,15 @@ $labels = [
         <button type="submit" class="btn btn-blue"><?= t('Save') ?></button>
     </div>
 </form>
+
+<?php if ($this->app->stewardFeatures->isEnabled('test_email')): ?>
+<section data-own-actions>
+    <form id="steward-test-email-form" method="post" action="<?= $this->url->href('StewardTestEmailController', 'send', ['plugin' => 'Steward']) ?>">
+        <input type="hidden" name="csrf_token" value="<?= $this->text->e($this->app->token->getReusableCSRFToken()) ?>">
+        <?= $this->render('Steward:config/test_email', [
+            'steward_test_email_to' => $steward_test_email_to ?? '',
+            'steward_test_email_kit' => true,
+        ]) ?>
+    </form>
+</section>
+<?php endif ?>

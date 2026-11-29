@@ -33,7 +33,7 @@ class AclCheck extends Base
             ['StewardPublicController', ['show'], Role::APP_PUBLIC],
             // Anonymous directory and listed pages (spec §5.4).
             ['StewardExploreController', ['index', 'show'], Role::APP_PUBLIC],
-            ['StewardTestEmailController', ['send'], Role::APP_ADMIN],
+            ['StewardTestEmailController', ['send', 'sendJson'], Role::APP_ADMIN],
             ['StewardBannerController', ['show', 'save'], Role::APP_ADMIN],
             // Any signed-in user dismisses the banner for themselves.
             ['StewardBannerController', ['dismiss'], Role::APP_USER],
