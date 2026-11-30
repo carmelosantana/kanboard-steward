@@ -192,11 +192,12 @@ class Plugin extends Base
         }
 
         // Core renders Markdown in task, comment, project and activity views and in file previews.
+        // Dashboard layouts host the user activity modal and enhance its markup after insertion.
         $markdownPage = match ($plugin) {
             '' => in_array($controller, [
                 'taskviewcontroller', 'taskcreationcontroller', 'taskmodificationcontroller', 'tasklistcontroller',
                 'commentcontroller', 'commentlistcontroller', 'projectviewcontroller', 'projectoverviewcontroller',
-                'boardviewcontroller', 'searchcontroller',
+                'boardviewcontroller', 'searchcontroller', 'dashboardcontroller',
             ], true) || ($controller === 'activitycontroller' && in_array($action, ['project', 'task', 'user'], true))
                 || ($controller === 'fileviewercontroller' && $action === 'show'),
             'steward' => in_array($controller, [

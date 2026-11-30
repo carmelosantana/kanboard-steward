@@ -45,6 +45,7 @@ class AssetsTest extends StewardTestCase
             'comment' => ['CommentController', 'edit', ''],
             'project' => ['ProjectViewController', 'show', ''],
             'user activity' => ['ActivityController', 'user', ''],
+            'dashboard hosting the user activity modal' => ['DashboardController', 'show', ''],
             'file viewer' => ['FileViewerController', 'show', ''],
             'public board' => ['BoardViewController', 'public', ''],
             'Steward Home' => ['StewardProjectHomeController', 'show', 'Steward'],
@@ -60,9 +61,9 @@ class AssetsTest extends StewardTestCase
         $this->assertStringNotContainsString('highlight.min.js', $js);
     }
 
-    public function testNoMarkdownAssetsOnDashboard(): void
+    public function testNoMarkdownAssetsOnCoreSettings(): void
     {
-        [$css, $js] = $this->pageAssets('DashboardController', 'show', '');
+        [$css, $js] = $this->pageAssets('ConfigController', 'email', '');
         $this->assertStringNotContainsString('markdown.css', $css);
         $this->assertStringNotContainsString('steward-markdown.js', $js);
         $this->assertStringNotContainsString('highlight-github.css', $css);
