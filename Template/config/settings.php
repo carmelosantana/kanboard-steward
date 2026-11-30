@@ -34,24 +34,25 @@ $sources = [
         <?php foreach ($features as $feature): ?>
             <?php
             $key = 'steward_'.$feature;
-            [$label, $description] = $featuresInfo[$feature];
+            $field = $this->text->e($key);
+            [$label, $description] = $featuresInfo[$feature] ?? [$feature, ''];
             $source = $sources[$feature] ?? '';
             ?>
             <section data-slot="settings-section" id="steward-feature-<?= $this->text->e($feature) ?>">
-                <header><h3><?= $label ?></h3></header>
+                <header><h3><?= $this->text->e($label) ?></h3></header>
                 <div data-part="body">
                     <div data-slot="setting" data-kind="toggle" data-width="sm">
-                        <?= $this->form->label($label, $key) ?>
-                        <p class="form-help" data-part="desc" id="<?= $key ?>-desc">
+                        <?= $this->form->label($label, $field) ?>
+                        <p class="form-help" data-part="desc" id="<?= $field ?>-desc">
                             <?= $description ?>
                             <?php if ($source !== ''): ?>
                                 <span data-part="source"><?= $source ?></span>
                             <?php endif ?>
                         </p>
                         <div data-part="control">
-                            <input type="hidden" name="<?= $key ?>" value="0">
-                            <input type="checkbox" name="<?= $key ?>" id="form-<?= $key ?>" value="1" role="switch" data-slot="switch"
-                                   aria-describedby="<?= $key ?>-desc" <?= $values[$key] === '1' ? 'checked' : '' ?>>
+                            <input type="hidden" name="<?= $field ?>" value="0">
+                            <input type="checkbox" name="<?= $field ?>" id="form-<?= $field ?>" value="1" role="switch" data-slot="switch"
+                                   aria-describedby="<?= $field ?>-desc" <?= ($values[$key] ?? '0') === '1' ? 'checked' : '' ?>>
                         </div>
                     </div>
 

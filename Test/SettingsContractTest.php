@@ -67,6 +67,30 @@ class SettingsContractTest extends StewardTestCase
         $this->assertStringContainsString('admin@example.test', $description->textContent);
     }
 
+    public function testSettingsRenderAnUnlistedFeatureWithItsEscapedKey(): void
+    {
+        $feature = 'future<em>feature</em>"';
+        $html = $this->container['template']->render('Steward:config/settings', [
+            'features' => [$feature],
+            'values' => SettingsSchema::defaults(),
+            'switching_forced_off' => false,
+            'login_links_forced_off' => false,
+        ]);
+        $document = \Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        $section = $document->getElementById('steward-feature-'.$feature);
+        $this->assertNotNull($section);
+        $this->assertSame($feature, $section->querySelector('h3')->textContent);
+        $label = $section->querySelector('label');
+        $this->assertSame($feature, $label->textContent);
+        $toggle = $section->querySelector('input[data-slot="switch"]');
+        $this->assertSame('steward_'.$feature, $toggle->getAttribute('name'));
+        $this->assertFalse($toggle->hasAttribute('checked'));
+        $this->assertSame($toggle->id, $label->getAttribute('for'));
+        $description = $document->getElementById($toggle->getAttribute('aria-describedby'));
+        $this->assertNotNull($description);
+        $this->assertSame('', trim($description->textContent));
+    }
+
     public function testBrandingRendersTheSettingsContract(): void
     {
         $this->seed([
