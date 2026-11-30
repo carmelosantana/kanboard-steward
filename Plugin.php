@@ -191,13 +191,14 @@ class Plugin extends Base
             $this->hook->on('template:layout:js', ['template' => 'plugins/Steward/Assets/js/steward.js']);
         }
 
-        // The task, comment and project views also host Markdown previews and popovers inserted by core.
+        // Core renders Markdown in task, comment, project and activity views and in file previews.
         $markdownPage = match ($plugin) {
             '' => in_array($controller, [
                 'taskviewcontroller', 'taskcreationcontroller', 'taskmodificationcontroller', 'tasklistcontroller',
                 'commentcontroller', 'commentlistcontroller', 'projectviewcontroller', 'projectoverviewcontroller',
                 'boardviewcontroller', 'searchcontroller',
-            ], true) || ($controller === 'activitycontroller' && in_array($action, ['project', 'task'], true)),
+            ], true) || ($controller === 'activitycontroller' && in_array($action, ['project', 'task', 'user'], true))
+                || ($controller === 'fileviewercontroller' && $action === 'show'),
             'steward' => in_array($controller, [
                 'stewardprojecthomecontroller', 'stewardpubliccontroller', 'stewardexplorecontroller',
             ], true),

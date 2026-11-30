@@ -44,6 +44,8 @@ class AssetsTest extends StewardTestCase
             'task' => ['TaskViewController', 'show', ''],
             'comment' => ['CommentController', 'edit', ''],
             'project' => ['ProjectViewController', 'show', ''],
+            'user activity' => ['ActivityController', 'user', ''],
+            'file viewer' => ['FileViewerController', 'show', ''],
             'public board' => ['BoardViewController', 'public', ''],
             'Steward Home' => ['StewardProjectHomeController', 'show', 'Steward'],
         ];
