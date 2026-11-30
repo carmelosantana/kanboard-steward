@@ -394,7 +394,7 @@ class BrandingControllerTest extends StewardTestCase
         $this->save([], ['favicon' => $this->file($this->png())]);
         $this->assertCount(2, $this->storage->objects);
 
-        $this->save(['remove_favicon' => '1']);
+        $this->save(['favicon_remove' => '1']);
 
         $this->assertSame('', $this->setting('steward_favicon32_path'));
         $this->assertSame('', $this->setting('steward_favicon180_path'));
@@ -404,7 +404,7 @@ class BrandingControllerTest extends StewardTestCase
         $this->assertSame(['slot' => 'favicon', 'action' => 'remove'], json_decode($rows[1]['details'], true));
 
         // Removing an empty slot changes nothing and audits nothing.
-        $this->save(['remove_logo' => '1']);
+        $this->save(['logo_remove' => '1']);
         $this->assertCount(2, $this->auditRows('branding.changed'));
     }
 
@@ -543,7 +543,7 @@ class BrandingControllerTest extends StewardTestCase
         $this->assertSame(404, $image->code());
         $this->assertSame(FeatureGate::NOT_FOUND_BODY, $image->body());
 
-        $save = $this->save(['steward_site_name' => 'Changed', 'remove_logo' => '1'], ['favicon' => $this->file($this->png())]);
+        $save = $this->save(['steward_site_name' => 'Changed', 'logo_remove' => '1'], ['favicon' => $this->file($this->png())]);
         $this->assertSame(404, $save->code());
         $this->assertSame(FeatureGate::NOT_FOUND_BODY, $save->body());
         $this->assertSame($before, $this->brandingConfig());

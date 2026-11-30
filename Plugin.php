@@ -118,6 +118,10 @@ class Plugin extends Base
             ]);
         }
         $this->hook->on('template:config:sidebar', ['template' => 'Steward:config/sidebar']);
+        $this->hook->on('kit:modules', static fn (string $controller, ?string $plugin): array =>
+            strcasecmp($plugin ?? '', 'Steward') === 0 && in_array(strtolower($controller), [
+                'stewardsettingscontroller', 'stewardbrandingcontroller', 'stewardbannercontroller',
+            ], true) ? ['settings'] : []);
 
         // Switching UI (spec §2 Flow steps 1 and 4). The button shows only when start() would allow the switch.
         $switching = fn () => $this->container['stewardSwitching'];

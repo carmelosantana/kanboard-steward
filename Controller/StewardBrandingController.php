@@ -181,7 +181,7 @@ class StewardBrandingController extends BaseController
                 if (isset($uploads[$slot])) {
                     $branding->save($slot, $uploads[$slot]['blobs'], $uploads[$slot]['hash']);
                     $audit->logInternal('branding.changed', $actorId, null, ['slot' => $slot, 'action' => 'upload']);
-                } elseif (! empty($values['remove_'.$slot]) && $branding->remove($slot)) {
+                } elseif (! empty($values[$slot.'_remove'] ?? $values['remove_'.$slot] ?? null) && $branding->remove($slot)) {
                     $audit->logInternal('branding.changed', $actorId, null, ['slot' => $slot, 'action' => 'remove']);
                 }
             }

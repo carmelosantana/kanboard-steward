@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+- Moved Steward’s main settings, Branding and Announcement banner pages to the optional Harbor 2.3.0 settings kit.
+- Added inline test-email results in Steward settings. Both test-email paths share the cooldown and audit trail.
+- Scoped Steward’s assets to pages that use them. Markdown now loads syntax highlighting and its theme on demand.
+- Used Harbor theme tokens with fallback colors for announcement banners and public project pages.
+
 ## 1.2.1 — 2026-11-24
 
 ### Changed
