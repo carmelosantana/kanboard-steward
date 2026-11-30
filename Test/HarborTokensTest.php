@@ -22,7 +22,7 @@ class HarborTokensTest extends StewardTestCase
             }
         }
 
-        foreach (['steward.css', 'markdown.css', 'public.css'] as $file) {
+        foreach (['steward.css', 'branding.css', 'markdown.css', 'public.css'] as $file) {
             $css = file_get_contents(dirname(__DIR__).'/Assets/css/'.$file);
             $css = preg_replace('~/\*.*?\*/~s', '', $css);
             $tokens = implode('|', self::KIT_TOKENS);
@@ -44,7 +44,8 @@ class HarborTokensTest extends StewardTestCase
 
     /** @dataProvider assetRoutes */
     public function testAssetsLoadOnlyOnOwnRoutes(
-        string $controller, string $action, string $plugin, bool $expected, bool $switched = false, bool $banner = false
+        string $controller, string $action, string $plugin, bool $expected, bool $switched = false, bool $banner = false,
+        bool $logo = false
     ): void {
         \Kanboard\Plugin\Steward\Schema\version_1($this->container['db']->getConnection());
         $this->container['configModel']->save([
@@ -53,6 +54,9 @@ class HarborTokensTest extends StewardTestCase
             'steward_banner' => $banner ? '1' : '0',
             'steward_banner_message' => 'Scheduled maintenance',
             'steward_banner_login' => '1',
+            'steward_branding' => '1',
+            'steward_logo_path' => $logo ? 'steward/branding/logo-abc.png' : '',
+            'steward_logo_hash' => $logo ? 'abc' : '',
         ]);
         $this->container['memoryCache']->flush();
         (new Plugin($this->container))->initialize();
@@ -69,6 +73,10 @@ class HarborTokensTest extends StewardTestCase
             foreach (['css', 'js'] as $type) {
                 $html = $this->container['helper']->hook->asset($type, 'template:layout:'.$type);
                 $this->assertSame($expected, str_contains($html, 'plugins/Steward/Assets/'.$type.'/steward.'.$type));
+                if ($type === 'css') {
+                    $this->assertSame($logo, str_contains($html, 'plugins/Steward/Assets/css/branding.css'),
+                        'The configured logo appears in the shared header on every page.');
+                }
             }
         } finally {
             if ($switched) {
@@ -83,9 +91,23 @@ class HarborTokensTest extends StewardTestCase
             'Steward settings' => ['StewardSettingsController', 'show', 'Steward', true],
             'core user profile' => ['UserViewController', 'show', '', true],
             'dashboard without Steward UI' => ['DashboardController', 'show', '', false],
+            'dashboard with a custom logo' => ['DashboardController', 'show', '', false, false, false, true],
             'switched dashboard' => ['DashboardController', 'show', '', true, true],
             'announcement on dashboard' => ['DashboardController', 'show', '', true, false, true],
             'announcement on login' => ['AuthController', 'login', '', true, false, true],
         ];
+    }
+
+    public function testSitewideStylesheetIsIntentional(): void
+    {
+        $path = dirname(__DIR__).'/Assets/css/branding.css';
+        $this->assertFileExists($path);
+        $this->assertLessThanOrEqual(512, filesize($path));
+        $css = preg_replace('~/\*.*?\*/~s', '', file_get_contents($path));
+        preg_match_all('/([^{}]+)\{/', $css, $rules);
+        $selectors = array_map('trim', explode(',', implode(',', $rules[1])));
+        $this->assertEqualsCanonicalizing([
+            '.steward-header-logo', '.steward-login-brand', '.steward-login-logo', '.steward-login-name',
+        ], $selectors, 'Only styles for the shared header and login branding may load with a configured logo.');
     }
 }

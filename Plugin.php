@@ -181,10 +181,13 @@ class Plugin extends Base
         $place = $plugin === '' && $controller === 'authcontroller' ? Banner::LOGIN : Banner::APP;
         $stewardUi = $plugin === 'steward' || $userSidebar || $this->container['stewardSwitching']->isSwitched()
             || $this->container['stewardBanner']->forViewer($place) !== null;
-        if ($stewardUi || $this->helper->stewardBranding->logoUrl() !== '') {
-            $this->hook->on('template:layout:css', ['template' => 'plugins/Steward/Assets/css/steward.css']);
+        if ($this->helper->stewardBranding->logoUrl() !== ''
+            || ($place === Banner::LOGIN && $this->helper->stewardBranding->siteName() !== '')) {
+            // A configured logo appears in the shared header, including on core routes.
+            $this->hook->on('template:layout:css', ['template' => 'plugins/Steward/Assets/css/branding.css']);
         }
         if ($stewardUi) {
+            $this->hook->on('template:layout:css', ['template' => 'plugins/Steward/Assets/css/steward.css']);
             $this->hook->on('template:layout:js', ['template' => 'plugins/Steward/Assets/js/steward.js']);
         }
 
