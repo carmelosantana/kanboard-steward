@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 1.3.0 — 2026-11-30
 
 - Moved Steward’s main settings, Branding and Announcement banner pages to the optional Harbor 2.3.0 settings kit.
 - Added inline test-email results in Steward settings. Both test-email paths share the cooldown and audit trail.
