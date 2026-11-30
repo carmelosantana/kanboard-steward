@@ -128,7 +128,7 @@ class PublicProjectTest extends StewardTestCase
         return (string) $this->container['projectModel']->getById($projectId ?? $this->project)['token'];
     }
 
-    private function show(string $token): StewardBrandingResponse
+    private function show(string $token, bool $bootstrap = false): StewardBrandingResponse
     {
         unset($this->container['request']);
         $this->container['request'] = new Request($this->container, ['REQUEST_METHOD' => 'GET'],
@@ -138,6 +138,10 @@ class PublicProjectTest extends StewardTestCase
         unset($this->container['response']);
         $this->container['response'] = $response;
         $this->container['memoryCache']->flush();
+        if ($bootstrap) {
+            $this->container['router']->dispatch();
+            $this->container['dispatcher']->dispatch(new \Symfony\Contracts\EventDispatcher\Event(), 'app.bootstrap');
+        }
         (new StewardPublicController($this->container))->show();
         return $response;
     }
@@ -453,8 +457,10 @@ class PublicProjectTest extends StewardTestCase
 
     public function testMarkdownAssetsLoadOnThePublicPage(): void
     {
-        $html = $this->show($this->token())->body();
-        $this->assertStringContainsString('plugins/Steward/Assets/vendor/highlight.min.js', $html);
+        $html = $this->show($this->token(), bootstrap: true)->body();
+        $this->assertStringNotContainsString('plugins/Steward/Assets/vendor/highlight.min.js', $html);
+        $this->assertStringNotContainsString('plugins/Steward/Assets/vendor/highlight-github.css', $html);
+        $this->assertStringContainsString('plugins/Steward/Assets/css/markdown.css', $html);
         $this->assertStringContainsString('plugins/Steward/Assets/js/steward-markdown.js', $html);
         $this->assertStringContainsString('plugins/Steward/Assets/css/public.css', $html);
         // Public chrome: no core app scripts (jQuery, KB).

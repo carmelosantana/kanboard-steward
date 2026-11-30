@@ -2,7 +2,7 @@
  * Steward — client side of the safer Markdown (spec §4): syntax highlighting with the vendored highlight.js and
  * Mermaid diagrams. Vanilla JS (no jQuery), so it also runs on public pages that load no core scripts.
  *
- * Mermaid (~3.5 MB) loads only when a page holds a <pre class="mermaid">: a <script src> to the vendored file,
+ * Highlight.js and its theme load on the first fenced code block. Mermaid (~3.5 MB) loads only when a page holds a <pre class="mermaid">: a <script src> to the vendored file,
  * resolved next to this script's own URL and carrying its query (core's cache-buster), with no inline config
  * (core's CSP forbids inline script). After a failed load, later blocks are left as text.
  * Content core inserts later (the comment preview tab, modals) is picked up by a MutationObserver.
@@ -13,24 +13,48 @@
 
     var HL_MARK = 'data-steward-hl';
     var MERMAID_MARK = 'data-steward-mermaid';
-    var mermaidUrl = resolveMermaidUrl();
+    var scriptUrl = resolveScriptUrl();
+    var highlightRequested = false;
+    var mermaidUrl = vendorUrl('mermaid.min.js');
     var mermaidState = 'idle'; // idle → loading → ready | failed
     var pendingMermaid = [];
 
-    function resolveMermaidUrl() {
+    function resolveScriptUrl() {
         var script = document.currentScript;
         var src = script && script.src;
         if (!src) {
             var tag = document.querySelector('script[src*="steward-markdown.js"]');
             src = tag && (tag.src || tag.getAttribute('src'));
         }
-        if (!src) {
+        return src ? new URL(src, document.baseURI) : null;
+    }
+
+    function vendorUrl(file) {
+        if (!scriptUrl) {
             return null;
         }
-        var self = new URL(src, document.baseURI);
-        var url = new URL('../vendor/mermaid.min.js', self);
-        url.search = self.search; // core's cache-buster (?<mtime>), so a new release is fetched afresh
+        var url = new URL('../vendor/' + file, scriptUrl);
+        url.search = scriptUrl.search; // carry core's cache-buster
         return url.href;
+    }
+
+    function loadHighlight() {
+        if (highlightRequested || !scriptUrl) {
+            return;
+        }
+        highlightRequested = true;
+
+        var theme = document.createElement('link');
+        theme.rel = 'stylesheet';
+        theme.href = vendorUrl('highlight-github.css');
+        document.head.appendChild(theme);
+
+        if (!window.hljs) {
+            var script = document.createElement('script');
+            script.src = vendorUrl('highlight.min.js');
+            script.onload = function () { highlightWithin(document); };
+            document.head.appendChild(script);
+        }
     }
 
     function toArray(list) {
@@ -39,18 +63,15 @@
 
     /** Highlights each `<pre><code class="language-…">` once; Mermaid blocks and unknown languages are left alone. */
     function highlightWithin(root) {
-        var hljs = window.hljs;
-        if (!hljs) {
-            return 0;
-        }
-
         var count = 0;
-        toArray(root.querySelectorAll('code[class*="language-"]')).forEach(function (code) {
+        toArray(root.querySelectorAll('code')).forEach(function (code) {
             var pre = code.parentNode;
-            if (code.hasAttribute(HL_MARK) || code.hasAttribute('data-highlighted')) {
+            if (!pre || pre.tagName !== 'PRE' || pre.classList.contains('mermaid')) {
                 return;
             }
-            if (!pre || pre.tagName !== 'PRE' || pre.classList.contains('mermaid')) {
+            loadHighlight();
+            var hljs = window.hljs;
+            if (!hljs || code.hasAttribute(HL_MARK) || code.hasAttribute('data-highlighted')) {
                 return;
             }
             code.setAttribute(HL_MARK, '');

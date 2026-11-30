@@ -1,4 +1,4 @@
-/* Steward — plain, theme-agnostic: colours come from translucent tints over the page and currentColor. */
+/* Steward — plain, theme-agnostic: Harbor tokens with standalone fallbacks. */
 
 .steward-banner {
     display: flex;
@@ -12,10 +12,22 @@
     text-align: center;
 }
 
-.steward-banner-info    { background: rgba(59, 130, 246, 0.14); border-color: rgba(59, 130, 246, 0.5); }
-.steward-banner-warning { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.6); }
-.steward-banner-error   { background: rgba(239, 68, 68, 0.16);  border-color: rgba(239, 68, 68, 0.6); }
-.steward-banner-success { background: rgba(34, 197, 94, 0.14);  border-color: rgba(34, 197, 94, 0.5); }
+.steward-banner-info {
+    background: var(--alert-background-color-info, #3b82f624);
+    border-color: var(--alert-border-color-info, #3b82f680);
+}
+.steward-banner-warning {
+    background: color-mix(in srgb, var(--warning, #f59e0b) 18%, transparent);
+    border-color: color-mix(in srgb, var(--warning, #f59e0b) 60%, transparent);
+}
+.steward-banner-error {
+    background: var(--alert-background-color-error, #ef444429);
+    border-color: var(--alert-border-color-error, #ef444499);
+}
+.steward-banner-success {
+    background: var(--alert-background-color-success, #22c55e24);
+    border-color: var(--alert-border-color-success, #22c55e80);
+}
 
 .steward-banner-note {
     opacity: 0.8;
@@ -148,6 +160,6 @@
 .steward-banner-message code {
     padding: 0 0.25em;
     border-radius: 3px;
-    background: rgba(127, 127, 127, 0.18);
+    background: var(--muted, #7f7f7f2e);
     font-size: 0.95em;
 }

@@ -87,7 +87,6 @@ class Plugin extends Base
             } catch (FrozenServiceException $e) {
                 $this->logger->error('Steward: text helper already in use before Steward loaded; safer Markdown is off');
             }
-            $this->registerMarkdownAssets();
         }
 
         if ($this->container['stewardFeatures']->isEnabled('branding')) {
@@ -122,8 +121,7 @@ class Plugin extends Base
 
         // Switching UI (spec §2 Flow steps 1 and 4). The button shows only when start() would allow the switch.
         $switching = fn () => $this->container['stewardSwitching'];
-        $this->hook->on('template:layout:css', ['template' => 'plugins/Steward/Assets/css/steward.css']);
-        $this->hook->on('template:layout:js', ['template' => 'plugins/Steward/Assets/js/steward.js']);
+        $this->dispatcher->addListener('app.bootstrap', fn () => $this->registerPageAssets());
         $this->hook->on('template:user:sidebar:actions', [
             'template' => 'Steward:user/switch_button',
             'callable' => fn (array $user) => ['steward_can_switch' => $switching()->refusalFor($user) === null],
@@ -165,16 +163,48 @@ class Plugin extends Base
         return $page === 'configcontroller::email' ? 'email' : null;
     }
 
-    /**
-     * Spec §4 client side: highlight.js, its light theme and Steward's Markdown script and styles, on every page
-     * that renders core's layout hooks (core's public board does too). Mermaid is not listed: steward-markdown.js
-     * loads it only on a page that holds a diagram. highlight.js comes first: both are deferred, so they run in order.
-     */
-    public function registerMarkdownAssets(): void
+    private function registerPageAssets(): void
     {
-        $this->hook->on('template:layout:css', ['template' => 'plugins/Steward/Assets/vendor/highlight-github.css']);
+        $plugin = strtolower($this->router->getPlugin());
+        $controller = strtolower($this->router->getController());
+        $action = strtolower($this->router->getAction());
+        $features = $this->container['stewardFeatures'];
+
+        $userSidebar = $plugin === '' && in_array($controller, [
+            'userapiaccesscontroller', 'usercredentialcontroller', 'usermodificationcontroller', 'userstatuscontroller',
+            'userviewcontroller', 'twofactorcontroller', 'avatarfilecontroller',
+        ], true) && ($features->isEnabled('switching') || $features->isEnabled('login_links'));
+        $place = $plugin === '' && $controller === 'authcontroller' ? Banner::LOGIN : Banner::APP;
+        $stewardUi = $plugin === 'steward' || $userSidebar || $this->container['stewardSwitching']->isSwitched()
+            || $this->container['stewardBanner']->forViewer($place) !== null;
+        if ($stewardUi || $this->helper->stewardBranding->logoUrl() !== '') {
+            $this->hook->on('template:layout:css', ['template' => 'plugins/Steward/Assets/css/steward.css']);
+        }
+        if ($stewardUi) {
+            $this->hook->on('template:layout:js', ['template' => 'plugins/Steward/Assets/js/steward.js']);
+        }
+
+        // The task, comment and project views also host Markdown previews and popovers inserted by core.
+        $markdownPage = match ($plugin) {
+            '' => in_array($controller, [
+                'taskviewcontroller', 'taskcreationcontroller', 'taskmodificationcontroller', 'tasklistcontroller',
+                'commentcontroller', 'commentlistcontroller', 'projectviewcontroller', 'projectoverviewcontroller',
+                'boardviewcontroller', 'searchcontroller',
+            ], true) || ($controller === 'activitycontroller' && in_array($action, ['project', 'task'], true)),
+            'steward' => in_array($controller, [
+                'stewardprojecthomecontroller', 'stewardpubliccontroller', 'stewardexplorecontroller',
+            ], true),
+            default => false,
+        };
+        if ($markdownPage && $features->isEnabled('markdown')) {
+            $this->registerMarkdownAssets();
+        }
+    }
+
+    /** The script fetches highlight.js, its theme and Mermaid as needed. */
+    private function registerMarkdownAssets(): void
+    {
         $this->hook->on('template:layout:css', ['template' => 'plugins/Steward/Assets/css/markdown.css']);
-        $this->hook->on('template:layout:js', ['template' => 'plugins/Steward/Assets/vendor/highlight.min.js']);
         $this->hook->on('template:layout:js', ['template' => 'plugins/Steward/Assets/js/steward-markdown.js']);
     }
 

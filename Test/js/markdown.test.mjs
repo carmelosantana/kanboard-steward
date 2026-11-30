@@ -135,6 +135,33 @@ test('without highlight.js nothing breaks', () => {
     assert.equal(api.highlightWithin(body), 0);
 });
 
+test('highlight assets load once on the first code block, including late content', () => {
+    const { window, head, calls, body, observers } = setup({ hljs: false });
+    assert.equal(head.children.length, 0);
+    const block = codeBlock('php');
+    const wrapper = body.appendChild(el('div', { class: 'markdown' }, [block]));
+    observers[0].fn([{ addedNodes: [wrapper] }]);
+    const script = head.querySelector('script');
+    const theme = head.querySelector('link');
+    const vendor = 'http://kb.test/kanboard/plugins/Steward/Assets/vendor/';
+    assert.equal(script?.src, vendor + 'highlight.min.js?1700000000');
+    assert.equal(theme?.href, vendor + 'highlight-github.css?1700000000');
+    assert.equal(theme.rel, 'stylesheet');
+
+    const next = wrapper.appendChild(codeBlock('php'));
+    observers[0].fn([{ addedNodes: [next] }]);
+    assert.equal(head.children.length, 2);
+    window.hljs = {
+        getLanguage: () => ({}),
+        highlightElement: node => calls.highlight.push(node),
+    };
+    script.onload();
+    assert.deepEqual(calls.highlight, [block.children[0], next.children[0]]);
+    observers[0].fn([{ addedNodes: [wrapper] }]);
+    assert.equal(calls.highlight.length, 2);
+    assert.equal(head.children.length, 2);
+});
+
 // --- Mermaid --------------------------------------------------------------------------------------------
 
 test('mermaid loader is not injected without a block', () => {
