@@ -14,6 +14,7 @@ use Kanboard\Plugin\Steward\Model\SwitchActionTable;
 use Kanboard\Plugin\Steward\Model\SwitchPolicy;
 use Kanboard\Plugin\Steward\Model\SwitchService;
 use Kanboard\Plugin\Steward\Plugin;
+use Symfony\Contracts\EventDispatcher\Event;
 
 class StewardUiLogSink extends \Kanboard\Core\Log\Base
 {
@@ -118,8 +119,18 @@ class SwitchUiTest extends StewardTestCase
         $this->assertSame(SwitchActionTable::BLOCKED, (new SwitchActionTable())->classify('Steward', 'StewardSwitchController', 'confirm'));
     }
 
-    public function testStylesheetIsHooked(): void
+    private function routeToProfile(): void
     {
+        unset($this->container['request']);
+        $this->container['request'] = new Request($this->container, ['REQUEST_METHOD' => 'GET'],
+            ['controller' => 'UserViewController', 'action' => 'show', 'user_id' => $this->dave], [], [], []);
+        $this->container['router']->dispatch();
+        $this->container['dispatcher']->dispatch(new Event(), 'app.bootstrap');
+    }
+
+    public function testStylesheetIsHookedOnTheProfilePage(): void
+    {
+        $this->routeToProfile();
         $this->assertContains(['template' => 'plugins/Steward/Assets/css/steward.css'], $this->container['hook']->getListeners('template:layout:css'));
         $this->assertFileExists(dirname(__DIR__).'/Assets/css/steward.css');
     }
@@ -127,6 +138,7 @@ class SwitchUiTest extends StewardTestCase
     /** Core's Dropdown.js removes the cloned menu on any click, before a submit button's form could submit. */
     public function testDropdownScriptIsHookedAndKeepsClicksFromTheDropdownCloser(): void
     {
+        $this->routeToProfile();
         $this->assertContains(['template' => 'plugins/Steward/Assets/js/steward.js'], $this->container['hook']->getListeners('template:layout:js'));
         $js = (string) @file_get_contents(dirname(__DIR__).'/Assets/js/steward.js');
         $this->assertStringContainsString('.steward-link-button', $js);
