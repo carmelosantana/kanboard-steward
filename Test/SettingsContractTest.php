@@ -55,6 +55,16 @@ class SettingsContractTest extends StewardTestCase
         $action = $page->querySelector('[data-own-actions] form#steward-test-email-form');
         $this->assertNotNull($action);
         $this->assertFalse($form->contains($action));
+        $this->assertCount(0, $action->closest('section')->querySelectorAll('fieldset, legend'));
+        $testAction = $action->querySelector('[data-slot="test-action"]');
+        $this->assertNotNull($testAction);
+        $button = $testAction->querySelector('button[type="submit"]');
+        $this->assertNotNull($button);
+        $description = $testAction->querySelector('[data-part="desc"].form-help[id]');
+        $this->assertNotNull($description);
+        $this->assertNotSame('', $description->id);
+        $this->assertSame($description->id, $button->getAttribute('aria-describedby'));
+        $this->assertStringContainsString('admin@example.test', $description->textContent);
     }
 
     public function testBrandingRendersTheSettingsContract(): void
