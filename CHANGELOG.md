@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Moved project page settings to Harbor's optional settings kit and added inline validation feedback.
+
 ## 1.3.0 — 2026-11-30
 
 - Moved Steward’s main settings, Branding and Announcement banner pages to the optional Harbor 2.3.0 settings kit.

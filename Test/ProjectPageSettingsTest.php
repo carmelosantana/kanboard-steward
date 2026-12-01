@@ -7,6 +7,7 @@ require_once __DIR__.'/support/BrandingDoubles.php';
 use Kanboard\Core\Controller\AccessForbiddenException;
 use Kanboard\Core\Http\Request;
 use Kanboard\Core\Security\Role;
+use Kanboard\Middleware\ProjectAuthorizationMiddleware;
 use Kanboard\Plugin\Steward\Controller\StewardProjectSettingsController;
 use Kanboard\Plugin\Steward\Model\AclCheck;
 use Kanboard\Plugin\Steward\Model\AuditLog;
@@ -511,6 +512,8 @@ class ProjectPageSettingsTest extends StewardTestCase
 
     public function testViewerAndMemberAreRefusedByTheActionsThemselves(): void
     {
+        $stored = $this->valid();
+        $this->assertSame([], $this->settings()->save($this->project, $stored));
         foreach ([$this->viewer, $this->member] as $userId) {
             foreach (['show', 'save'] as $action) {
                 $this->loginAs($userId);
@@ -518,11 +521,17 @@ class ProjectPageSettingsTest extends StewardTestCase
                     $this->act($action, $this->project, $this->form());
                     $this->fail('no 403 for user '.$userId.' on '.$action);
                 } catch (AccessForbiddenException $e) {
-                    $this->addToAssertionCount(1);
+                    $this->assertSame($stored, $this->settings()->get($this->project));
+                }
+                $this->container['router']->dispatch();
+                try {
+                    (new ProjectAuthorizationMiddleware($this->container))->execute();
+                    $this->fail('project middleware accepted user '.$userId.' on '.$action);
+                } catch (AccessForbiddenException $e) {
+                    $this->assertSame($stored, $this->settings()->get($this->project));
                 }
             }
         }
-        $this->assertSame([], $this->metadata($this->project));
     }
 
     public function testManagerAndAdminSeeTheForm(): void
@@ -543,15 +552,27 @@ class ProjectPageSettingsTest extends StewardTestCase
     /** Spec §5.3: beside the Public page switch, what core public access already publishes. */
     public function testPublicPageSwitchSaysWhatCorePublicAccessExposes(): void
     {
-        foreach ([$this->project, $this->plain] as $projectId) {
-            $body = $this->act('show', $projectId, [], true, 'GET')->body();
-            $fieldset = substr($body, strpos($body, '<legend>Public page</legend>'));
-            $fieldset = substr($fieldset, 0, strpos($fieldset, '</fieldset>'));
-            foreach (['read-only board (with assignees)', 'RSS', 'iCal', 'task pages (with comments and subtasks)', 'never shows that link'] as $needle) {
-                $this->assertStringContainsString($needle, $fieldset);
-            }
-            $this->assertLessThan(strpos($fieldset, 'read-only board'), strpos($fieldset, 'name="public"'));
+        $enabled = $this->publicToggle($this->project);
+        $this->assertFalse($enabled->querySelector('input')->hasAttribute('disabled'));
+        $description = $enabled->querySelector('[data-part="desc"]');
+        $this->assertSame($description->id, $enabled->querySelector('input')->getAttribute('aria-describedby'));
+        foreach (['read-only board (with assignees)', 'RSS', 'iCal', 'task pages (with comments and subtasks)', 'never shows that link'] as $needle) {
+            $this->assertStringContainsString($needle, $description->textContent);
         }
+        $disabled = $this->publicToggle($this->plain);
+        $this->assertTrue($disabled->querySelector('input')->hasAttribute('disabled'));
+        $description = $disabled->querySelector('[data-part="desc"]')->textContent;
+        $this->assertStringContainsString("Turn on this project's public access first", $description);
+        $this->assertStringNotContainsString('read-only board', $description);
+    }
+
+    private function publicToggle(int $projectId): \Dom\Element
+    {
+        $body = $this->act('show', $projectId, [], true, 'GET')->body();
+        $document = \Dom\HTMLDocument::createFromString($body, LIBXML_NOERROR);
+        $row = $document->querySelector('[data-slot="setting"]:has(input[name="public"])');
+        $this->assertNotNull($row);
+        return $row;
     }
 
     /**
@@ -561,25 +582,17 @@ class ProjectPageSettingsTest extends StewardTestCase
     public function testNoticeWhenThePublicPageWillComeBackWithPublicAccess(): void
     {
         $notice = 'The public page will come back if public access is turned on again';
-        $fieldset = function (): string {
-            $body = $this->act('show', $this->project, [], true, 'GET')->body();
-            $fieldset = substr($body, strpos($body, '<legend>Public page</legend>'));
-            return substr($fieldset, 0, strpos($fieldset, '</fieldset>'));
-        };
-
         $this->storeRaw($this->project, ['is_public' => 1, 'is_listed' => 1]);
-        $this->assertStringNotContainsString($notice, $fieldset(), 'core public access on');
+        $this->assertStringNotContainsString($notice, $this->publicToggle($this->project)->textContent, 'core public access on');
 
         $this->assertTrue($this->container['projectModel']->disablePublicAccess($this->project));
-        $html = $fieldset();
-        $this->assertStringContainsString($notice, $html);
-        $this->assertLessThan(strpos($html, $notice), strpos($html, 'name="public"'));
+        $this->assertStringContainsString($notice, $this->publicToggle($this->project)->textContent);
         $this->assertSame(1, (int) $this->container['db']->table(ProjectPageSettings::TABLE)
             ->eq('project_id', $this->project)->findOneColumn('is_public'), 'the read changed nothing');
 
         $this->storeRaw($this->project, ['is_public' => 0, 'is_listed' => 0]);
-        $this->assertStringNotContainsString($notice, $fieldset(), 'stored off');
-        $this->assertStringNotContainsString($notice, $this->act('show', $this->plain, [], true, 'GET')->body(), 'nothing stored');
+        $this->assertStringNotContainsString($notice, $this->publicToggle($this->project)->textContent, 'stored off');
+        $this->assertStringNotContainsString($notice, $this->publicToggle($this->plain)->textContent, 'nothing stored');
     }
 
     /**
@@ -701,17 +714,40 @@ class ProjectPageSettingsTest extends StewardTestCase
         $this->assertSame([], $this->auditRows());
     }
 
+    public function testRejectedTaglineShowsTheFieldError(): void
+    {
+        $stored = $this->valid();
+        $this->assertSame([], $this->settings()->save($this->project, $stored));
+        $this->loginAs($this->manager);
+        $tagline = str_repeat('x', ProjectPageSettings::TAGLINE_MAX + 1);
+        $response = $this->act('save', $this->project, $this->form(['tagline' => $tagline]));
+        $this->assertSame(200, $response->code());
+        $document = \Dom\HTMLDocument::createFromString($response->body(), LIBXML_NOERROR);
+        $input = $document->querySelector('input[name="tagline"]');
+        $this->assertSame($tagline, $input->getAttribute('value'));
+        $this->assertSame('true', $input->getAttribute('aria-invalid'));
+        $error = $input->closest('[data-slot="setting"]')->querySelector('[data-part="error"]');
+        $this->assertNotNull($error);
+        $this->assertFalse($error->hasAttribute('hidden'));
+        $this->assertContains($error->id, explode(' ', $input->getAttribute('aria-describedby')));
+        $this->assertSame('The tagline is too long (max '.ProjectPageSettings::TAGLINE_MAX.' characters)', trim($error->textContent));
+        $this->assertSame('1 field needs fixing', trim($document->querySelector('[data-slot="save-bar"] [data-part="state"]')->textContent));
+        $this->assertSame($stored, $this->settings()->get($this->project));
+    }
+
     public function testSaveNeedsPostAndAValidCsrfToken(): void
     {
+        $stored = $this->valid();
+        $this->assertSame([], $this->settings()->save($this->project, $stored));
+        $this->loginAs($this->manager);
         foreach ([[true, 'GET'], [false, 'POST']] as [$csrf, $method]) {
             try {
                 $this->act('save', $this->project, $this->form(), $csrf, $method);
                 $this->fail('accepted '.$method.($csrf ? ' with' : ' without').' token');
             } catch (AccessForbiddenException $e) {
-                $this->addToAssertionCount(1);
+                $this->assertSame($stored, $this->settings()->get($this->project));
             }
         }
-        $this->assertSame([], $this->metadata($this->project));
     }
 
     public function testFeatureOffAnswersTheGates404(): void

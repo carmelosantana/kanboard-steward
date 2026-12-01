@@ -4,10 +4,13 @@ require_once __DIR__.'/support/StewardSchema.php';
 require_once __DIR__.'/support/BrandingDoubles.php';
 
 use Kanboard\Core\Http\Request;
+use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\Steward\Controller\StewardBannerController;
 use Kanboard\Plugin\Steward\Controller\StewardBrandingController;
+use Kanboard\Plugin\Steward\Controller\StewardProjectSettingsController;
 use Kanboard\Plugin\Steward\Controller\StewardSettingsController;
 use Kanboard\Plugin\Steward\Model\FeatureFlags;
+use Kanboard\Plugin\Steward\Model\ProjectPageSettings;
 use Kanboard\Plugin\Steward\Model\SettingsSchema;
 use Kanboard\Plugin\Steward\Plugin;
 
@@ -146,6 +149,58 @@ class SettingsContractTest extends StewardTestCase
         $this->assertCount(3, $form->querySelectorAll('input[data-slot="switch"]:checked'));
     }
 
+    public function testProjectPageRendersTheScopedSettingsContract(): void
+    {
+        \Kanboard\Plugin\Steward\Schema\version_2($this->container['db']->getConnection());
+        $this->seed(['steward_project_pages' => '1']);
+        $projectId = $this->container['projectModel']->create(['name' => 'Harbor Works', 'identifier' => 'HARBOR']);
+        $this->assertTrue($this->container['projectModel']->enablePublicAccess($projectId));
+        $managerId = $this->container['userModel']->create(['username' => 'manager']);
+        $this->assertTrue($this->container['projectUserRoleModel']->addUser($projectId, $managerId, Role::PROJECT_MANAGER));
+        $this->container['userSession']->initialize($this->container['userModel']->getById($managerId));
+        $this->container['memoryCache']->flush();
+        $links = [
+            ['label' => 'Docs', 'url' => 'https://docs.example.test'],
+            ['label' => 'Repo', 'url' => 'https://git.example.test'],
+        ];
+        $this->assertSame([], (new ProjectPageSettings($this->container))->save($projectId, [
+            'tagline' => 'Ship it', 'links' => $links, 'panels' => ['progress', 'header'], 'public_panels' => ['header'],
+            'public' => true, 'listed' => true, 'show_names' => true,
+        ]));
+
+        $html = $this->render(StewardProjectSettingsController::class, ['project_id' => (string) $projectId]);
+        $this->assertSettingsContract($html, 'split', '.sidebar-content', 'project');
+        $page = \Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR)->querySelector('[data-slot="settings-page"]');
+        $form = $page->querySelector('form[data-settings-form]');
+        $this->assertSame(['Header', 'Panels', 'Public page'], array_map(
+            fn ($heading) => trim($heading->textContent),
+            iterator_to_array($form->querySelectorAll('[data-slot="settings-section"] > header > h3'))
+        ));
+        $this->assertField($form, 'tagline', 'lg', 'Ship it');
+        $this->assertCount(6, $form->querySelectorAll('[data-slot="setting"]'));
+        $this->assertCount(6, $form->querySelectorAll('[data-slot="setting"] [data-part="error"][hidden]'));
+        $fullRows = $form->querySelectorAll('[data-slot="setting"][data-width="full"]');
+        $this->assertCount(2, $fullRows);
+        [$linksRow, $panelsRow] = iterator_to_array($fullRows);
+        $this->assertSame('Links', trim($linksRow->querySelector('[data-part="label"]')->textContent));
+        foreach ($links as $i => $link) {
+            foreach (['label' => 'label', 'url' => 'address'] as $field => $label) {
+                $input = $linksRow->querySelector('[data-part="control"] input[name="link_'.$field.'['.$i.']"]');
+                $this->assertNotNull($input);
+                $this->assertSame($link[$field], $input->getAttribute('value'));
+                $this->assertSame(sprintf('Link %d %s', $i + 1, $label), $input->getAttribute('aria-label'));
+            }
+        }
+        $this->assertSame('Panels', trim($panelsRow->querySelector('[data-part="label"]')->textContent));
+        $this->assertSame(['panels[progress]', 'panels[header]', 'public_panels[header]'], array_map(
+            fn ($input) => $input->getAttribute('name'),
+            iterator_to_array($panelsRow->querySelectorAll('[data-part="control"] table input:checked'))
+        ));
+        foreach (['public', 'listed', 'show_names'] as $name) {
+            $this->assertNotNull($form->querySelector('[data-kind="toggle"] input[type="checkbox"][data-slot="switch"][name="'.$name.'"]:checked'));
+        }
+    }
+
     public function testKitModulesRequestSettingsOnlyForTheSettingsController(): void
     {
         foreach ([
@@ -156,6 +211,9 @@ class SettingsContractTest extends StewardTestCase
             ['StewardBrandingController', 'import', 'Steward', ['settings']],
             ['StewardBannerController', 'show', 'Steward', ['settings']],
             ['StewardBannerController', 'save', 'Steward', ['settings']],
+            ['StewardProjectSettingsController', 'show', 'Steward', ['settings']],
+            ['StewardProjectSettingsController', 'save', 'Steward', ['settings']],
+            ['StewardProjectSettingsController', 'show', 'OtherPlugin', []],
             ['StewardAuditController', 'index', 'Steward', []],
             ['ConfigController', 'email', '', []],
             ['StewardSettingsController', 'show', 'OtherPlugin', []],
@@ -181,19 +239,19 @@ class SettingsContractTest extends StewardTestCase
         $this->container['memoryCache']->flush();
     }
 
-    private function route(string $controller, string $action, string $plugin): \Kanboard\Core\Http\Router
+    private function route(string $controller, string $action, string $plugin, array $params = []): \Kanboard\Core\Http\Router
     {
         unset($this->container['request']);
         $this->container['request'] = new Request($this->container, ['REQUEST_METHOD' => 'GET'],
-            compact('controller', 'action', 'plugin'), [], [], []);
+            compact('controller', 'action', 'plugin') + $params, [], [], []);
         $router = $this->container['router'];
         $router->dispatch();
         return $router;
     }
 
-    private function render(string $controller): string
+    private function render(string $controller, array $params = []): string
     {
-        $this->route(substr(strrchr($controller, '\\'), 1), 'show', 'Steward');
+        $this->route(substr(strrchr($controller, '\\'), 1), 'show', 'Steward', $params);
         $response = new StewardBrandingResponse($this->container);
         unset($this->container['response']);
         $this->container['response'] = $response;
@@ -221,7 +279,7 @@ class SettingsContractTest extends StewardTestCase
         }
     }
 
-    private function assertSettingsContract(string $html, string $layout, string $contentSelector): void
+    private function assertSettingsContract(string $html, string $layout, string $contentSelector, ?string $scope = null): void
     {
         $document = \Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR);
         $content = $document->querySelector($contentSelector);
@@ -231,6 +289,11 @@ class SettingsContractTest extends StewardTestCase
         $page = $pages->item(0);
         $this->assertContains($layout, ['split', 'indexed']);
         $this->assertSame($layout, $page->getAttribute('data-layout'));
+        if ($scope === null) {
+            $this->assertFalse($page->hasAttribute('data-scope'));
+        } else {
+            $this->assertSame($scope, $page->getAttribute('data-scope'));
+        }
 
         $forms = $content->querySelectorAll('form[data-settings-form]');
         $this->assertCount(1, $forms);

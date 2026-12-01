@@ -121,6 +121,7 @@ class Plugin extends Base
         $this->hook->on('kit:modules', static fn (string $controller, ?string $plugin): array =>
             strcasecmp($plugin ?? '', 'Steward') === 0 && in_array(strtolower($controller), [
                 'stewardsettingscontroller', 'stewardbrandingcontroller', 'stewardbannercontroller',
+                'stewardprojectsettingscontroller',
             ], true) ? ['settings'] : []);
 
         // Switching UI (spec §2 Flow steps 1 and 4). The button shows only when start() would allow the switch.
