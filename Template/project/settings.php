@@ -1,4 +1,6 @@
 <?php
+use Kanboard\Plugin\Steward\Model\ProjectPageSettings;
+
 $panelLabels = [
     'header' => t('Header (name, tagline, links)'),
     'description' => t('Description'),
@@ -28,6 +30,25 @@ if (isset($fieldErrors['public_panels'])) {
     $fieldErrors['panels'] = trim(($fieldErrors['panels'] ?? '').' '.$fieldErrors['public_panels']);
     unset($fieldErrors['public_panels']);
 }
+$invalidHomePanels = isset($errors['panels']) ? array_diff($values['panels'], $home_panels) : [];
+$invalidLink = null;
+if (isset($errors['links']) && count($values['links']) <= $links_max) {
+    // The model reports the first rejected link. Find its editable field in the submitted rows.
+    foreach ($values['links'] as $i => $link) {
+        $label = is_string($link['label']) ? trim($link['label']) : '';
+        if ($label === '' || preg_match('/^[^\x00-\x1F\x7F]*$/uD', $label) !== 1 || mb_strlen($label, 'UTF-8') > $label_max) {
+            $invalidLink = [$i, 'label'];
+            break;
+        }
+        $url = is_string($link['url']) ? trim($link['url']) : '';
+        $parts = parse_url($url);
+        if (strlen($url) > ProjectPageSettings::URL_MAX || preg_match('/[\s\x00-\x1F\x7F]/u', $url) !== 0
+            || ! in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true) || ($parts['host'] ?? '') === '') {
+            $invalidLink = [$i, 'url'];
+            break;
+        }
+    }
+}
 $fieldAttributes = static function (string $field) use ($fieldErrors): string {
     $id = 'steward-project-'.$field;
     return isset($fieldErrors[$field])
@@ -51,12 +72,15 @@ $saveState = match (count($fieldErrors)) {
 
 <div data-slot="settings-page" data-layout="split" data-scope="project">
     <?php if ($errors !== []): ?>
-        <p class="alert alert-error" role="alert"><?= $this->text->e($errors['form'] ?? t('Nothing was saved. Fix the fields below and save again.')) ?></p>
+        <p class="alert alert-error" role="alert"><?= t('Nothing was saved. Fix the fields below and save again.') ?></p>
     <?php endif ?>
 
     <form method="post" action="<?= $this->url->href('StewardProjectSettingsController', 'save', ['plugin' => 'Steward', 'project_id' => $project['id']]) ?>" autocomplete="off" data-settings-form>
         <?= $this->form->csrf() ?>
         <?= $this->form->hidden('project_id', ['project_id' => $project['id']]) ?>
+        <?php if (isset($errors['form'])): ?>
+            <p class="form-errors"><?= $this->text->e($errors['form']) ?></p>
+        <?php endif ?>
 
         <section data-slot="settings-section" id="steward-project-header">
             <header><h3><?= t('Header') ?></h3></header>
@@ -73,12 +97,14 @@ $saveState = match (count($fieldErrors)) {
                 <div data-slot="setting" data-width="full">
                     <span data-part="label" id="steward-project-links-label"><?= t('Links') ?></span>
                     <p class="form-help" data-part="desc" id="steward-project-links-desc"><?= t('Up to %d links, each with a label (up to %d characters) and an http:// or https:// address. Leave a row empty to drop it.', $links_max, $label_max) ?></p>
-                    <div data-part="control" role="group" aria-labelledby="steward-project-links-label" <?= $fieldAttributes('links') ?>>
+                    <div data-part="control" role="group" aria-labelledby="steward-project-links-label" aria-describedby="steward-project-links-desc">
                         <?php for ($i = 0; $i < $links_max; $i++): ?>
                             <?php $link = $values['links'][$i] ?? ['label' => '', 'url' => ''] ?>
                             <div class="steward-link-row">
-                                <input type="text" name="link_label[<?= $i ?>]" id="form-link_label_<?= $i ?>" value="<?= $this->text->e(is_string($link['label'] ?? null) ? $link['label'] : '') ?>" maxlength="<?= $label_max ?>" placeholder="<?= t('Label') ?>" aria-label="<?= t('Link %d label', $i + 1) ?>">
-                                <input type="url" name="link_url[<?= $i ?>]" id="form-link_url_<?= $i ?>" value="<?= $this->text->e(is_string($link['url'] ?? null) ? $link['url'] : '') ?>" placeholder="https://" aria-label="<?= t('Link %d address', $i + 1) ?>">
+                                <input type="text" name="link_label[<?= $i ?>]" id="form-link_label_<?= $i ?>" value="<?= $this->text->e(is_string($link['label'] ?? null) ? $link['label'] : '') ?>" maxlength="<?= $label_max ?>" placeholder="<?= t('Label') ?>" aria-label="<?= t('Link %d label', $i + 1) ?>"
+                                    <?= $invalidLink === [$i, 'label'] ? $fieldAttributes('links') : '' ?>>
+                                <input type="url" name="link_url[<?= $i ?>]" id="form-link_url_<?= $i ?>" value="<?= $this->text->e(is_string($link['url'] ?? null) ? $link['url'] : '') ?>" placeholder="https://" aria-label="<?= t('Link %d address', $i + 1) ?>"
+                                    <?= $invalidLink === [$i, 'url'] ? $fieldAttributes('links') : '' ?>>
                             </div>
                         <?php endfor ?>
                         <?= $errorPart('links') ?>
@@ -93,7 +119,7 @@ $saveState = match (count($fieldErrors)) {
                 <div data-slot="setting" data-width="full">
                     <span data-part="label" id="steward-project-panels-label"><?= t('Panels') ?></span>
                     <p class="form-help" data-part="desc" id="steward-project-panels-desc"><?= t('Panels show in position order, lowest first, on Home and on the public page.') ?></p>
-                    <div data-part="control" role="group" aria-labelledby="steward-project-panels-label" <?= $fieldAttributes('panels') ?>>
+                    <div data-part="control" role="group" aria-labelledby="steward-project-panels-label" aria-describedby="steward-project-panels-desc">
                         <table class="table-small">
                             <thead>
                                 <tr>
@@ -108,7 +134,8 @@ $saveState = match (count($fieldErrors)) {
                                 <?php $name = $this->text->e($panel) ?>
                                 <tr>
                                     <td><?= $this->text->e($panelLabels[$panel] ?? $panel) ?></td>
-                                    <td><input type="checkbox" name="panels[<?= $name ?>]" value="1" aria-label="<?= t('Show on Home') ?>" <?= in_array($panel, $values['panels'], true) ? 'checked' : '' ?>></td>
+                                    <td><input type="checkbox" name="panels[<?= $name ?>]" value="1" aria-label="<?= t('Show on Home') ?>" <?= in_array($panel, $values['panels'], true) ? 'checked' : '' ?>
+                                        <?= in_array($panel, $invalidHomePanels, true) ? $fieldAttributes('panels') : '' ?>></td>
                                     <td>
                                         <?php if (in_array($panel, $public_panels, true)): ?>
                                             <input type="checkbox" name="public_panels[<?= $name ?>]" value="1" aria-label="<?= t('Show on the public page') ?>" <?= in_array($panel, $values['public_panels'], true) ? 'checked' : '' ?>>

@@ -735,6 +735,64 @@ class ProjectPageSettingsTest extends StewardTestCase
         $this->assertSame($stored, $this->settings()->get($this->project));
     }
 
+    public function testRejectedLinkShowsTheErrorOnTheInvalidInput(): void
+    {
+        $this->loginAs($this->manager);
+        foreach ([
+            ['link_url', ['https://docs.example.com', '', 'ftp://git.example.com/repo'], 'Links must start with http:// or https://'],
+            ['link_label', ['Docs', '', ''], 'Each link needs a label'],
+        ] as [$field, $values, $message]) {
+            $response = $this->act('save', $this->project, $this->form([$field => $values]));
+            $this->assertSame(200, $response->code());
+            $document = \Dom\HTMLDocument::createFromString($response->body(), LIBXML_NOERROR);
+            // The blank row is dropped, so the rejected third link renders in the second row.
+            $input = $document->querySelector('input[name="'.$field.'[1]"]');
+            $this->assertSame($values[2], $input->getAttribute('value'));
+            $this->assertSame('true', $input->getAttribute('aria-invalid'));
+            $group = $input->closest('[role="group"]');
+            $this->assertFalse($group->hasAttribute('aria-invalid'));
+            $this->assertCount(1, $group->querySelectorAll('[aria-invalid="true"]'));
+            $error = $group->querySelector('[data-part="error"]');
+            $this->assertFalse($error->hasAttribute('hidden'));
+            $this->assertContains($error->id, explode(' ', $input->getAttribute('aria-describedby')));
+            $this->assertNotContains($error->id, explode(' ', $group->getAttribute('aria-describedby')));
+            $this->assertSame($message, trim($error->textContent));
+            $this->assertSame('1 field needs fixing', trim($document->querySelector('[data-slot="save-bar"] [data-part="state"]')->textContent));
+        }
+    }
+
+    public function testRejectedHomePanelShowsTheErrorOnItsCheckbox(): void
+    {
+        $this->loginAs($this->manager);
+        $response = $this->act('save', $this->project, $this->form(['panels' => ['header' => '1', 'unknown' => '1']]));
+        $this->assertSame(200, $response->code());
+        $document = \Dom\HTMLDocument::createFromString($response->body(), LIBXML_NOERROR);
+        $input = $document->querySelector('input[name="panels[unknown]"]');
+        $this->assertSame('true', $input->getAttribute('aria-invalid'));
+        $group = $input->closest('[role="group"]');
+        $this->assertFalse($group->hasAttribute('aria-invalid'));
+        $this->assertCount(1, $group->querySelectorAll('[aria-invalid="true"]'));
+        $error = $group->querySelector('[data-part="error"]');
+        $this->assertContains($error->id, explode(' ', $input->getAttribute('aria-describedby')));
+        $this->assertNotContains($error->id, explode(' ', $group->getAttribute('aria-describedby')));
+    }
+
+    public function testProjectSettingsFormErrorAlsoShowsNothingWasSaved(): void
+    {
+        $html = $this->container['template']->render('Steward:project/settings', [
+            'project' => $this->container['projectModel']->getById($this->project),
+            'values' => $this->valid(),
+            'errors' => ['form' => 'Unable to save your settings.'],
+            'home_panels' => ProjectPageSettings::HOME_PANELS,
+            'public_panels' => ProjectPageSettings::PUBLIC_PANELS,
+            'links_max' => ProjectPageSettings::LINKS_MAX,
+            'tagline_max' => ProjectPageSettings::TAGLINE_MAX,
+            'label_max' => ProjectPageSettings::LABEL_MAX,
+        ]);
+        $this->assertStringContainsString('Unable to save your settings.', $html);
+        $this->assertStringContainsString('Nothing was saved. Fix the fields below and save again.', $html);
+    }
+
     public function testSaveNeedsPostAndAValidCsrfToken(): void
     {
         $stored = $this->valid();
