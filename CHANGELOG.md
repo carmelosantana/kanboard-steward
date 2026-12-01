@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 1.4.0 — 2026-12-01
 
 - Moved project page settings to Harbor's optional settings kit and added inline validation feedback.
 
