@@ -150,3 +150,43 @@
     background: var(--muted, #7f7f7f2e);
     font-size: 0.95em;
 }
+
+/* Audit log: one filter row above the table; long machine values stay quiet. */
+.steward-audit-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem;
+    margin-block: 0 1rem;
+}
+
+.steward-audit-field label {
+    display: block;
+    margin: 0 0 0.25rem;
+}
+
+.steward-audit-filters .steward-audit-field :is(input, select) {
+    display: block;
+    box-sizing: border-box;
+    width: 11rem;
+    max-width: 100%;
+    margin: 0;
+}
+
+.steward-audit-filters .form-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+}
+
+.steward-audit-agent,
+.steward-audit-key {
+    color: var(--muted-foreground, inherit);
+}
+
+.steward-audit-agent {
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
