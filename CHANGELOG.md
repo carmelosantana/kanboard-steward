@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1 — 2026-12-11
+
+- Settings entries read **Steward · Settings** and **Steward · Audit log**.
+- Audit filters sit on one row; user agent and keys are muted.
+
 ## 1.4.0 — 2026-12-01
 
 - Moved project page settings to Harbor's optional settings kit and added inline validation feedback.

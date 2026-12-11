@@ -28,16 +28,16 @@ on.
 |---|---|---|---|
 | Markdown | on | — | Safer Markdown everywhere core renders it, plus task lists, heading anchors, syntax highlighting and Mermaid diagrams. |
 | User switching | off | Idle timeout, 5–480 minutes (default 60) | An admin can view Kanboard as another user. |
-| Branding | off | Site name, logo, favicon (on **Steward branding**) | Replaces "Kanboard", the logo and the favicon. |
+| Branding | off | Site name, logo, favicon (on **Steward · Branding**) | Replaces "Kanboard", the logo and the favicon. |
 | Project pages | off | Per project, under the project's settings | A **Home** view for signed-in users. |
 | Public pages | off | Per project | An anonymous page at `/public/project/:token`. |
 | Explore | off | — | A public directory at `/explore` and clean URLs `/explore/:identifier` for listed projects. |
 | Test email | off | — | **Send test email** on core's Settings → Email page and in Steward's settings. |
-| Announcement banner | off | Message, level, schedule, where it shows (on **Steward banner**) | A site-wide banner. |
+| Announcement banner | off | Message, level, schedule, where it shows (on **Steward · Banner**) | A site-wide banner. |
 | Sign-in links | off | — | An admin can make a one-time link that signs a user in. |
 
 The **Audit log** section sets retention, 7–3650 days (default 180). The audit log page is always
-available to admins as **Settings → Steward audit log**.
+available to admins as **Settings → Steward · Audit log**.
 
 Settings save accepts only Steward's known keys. Ops kill switch: `define('STEWARD_DISABLE_SWITCHING',
 true);` in `config.php` turns switching off whatever the settings page says, and

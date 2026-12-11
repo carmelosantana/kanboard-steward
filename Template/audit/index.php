@@ -16,20 +16,26 @@ $who = function ($id) use ($users) {
     <input type="hidden" name="action" value="index">
     <input type="hidden" name="plugin" value="Steward">
 
-    <?= $this->form->label(t('Event'), 'event') ?>
-    <?= $this->form->select('event', ['' => t('All')] + array_combine($events, $events), $form) ?>
-
-    <?= $this->form->label(t('User'), 'user_id') ?>
-    <?= $this->form->select('user_id', ['' => t('All')] + $users, $form) ?>
-
-    <?= $this->form->label(t('Switch'), 'switch_id') ?>
-    <?= $this->form->text('switch_id', $form, [], ['maxlength="64"']) ?>
-
-    <?= $this->form->label(t('From'), 'from') ?>
-    <?= $this->form->text('from', $form, [], ['placeholder="YYYY-MM-DD"', 'pattern="\d{4}-\d{2}-\d{2}"']) ?>
-
-    <?= $this->form->label(t('To'), 'to') ?>
-    <?= $this->form->text('to', $form, [], ['placeholder="YYYY-MM-DD"', 'pattern="\d{4}-\d{2}-\d{2}"']) ?>
+    <div class="steward-audit-field">
+        <?= $this->form->label(t('Event'), 'event') ?>
+        <?= $this->form->select('event', ['' => t('All')] + array_combine($events, $events), $form) ?>
+    </div>
+    <div class="steward-audit-field">
+        <?= $this->form->label(t('User'), 'user_id') ?>
+        <?= $this->form->select('user_id', ['' => t('All')] + $users, $form) ?>
+    </div>
+    <div class="steward-audit-field">
+        <?= $this->form->label(t('Switch'), 'switch_id') ?>
+        <?= $this->form->text('switch_id', $form, [], ['maxlength="64"']) ?>
+    </div>
+    <div class="steward-audit-field">
+        <?= $this->form->label(t('From'), 'from') ?>
+        <?= $this->form->text('from', $form, [], ['placeholder="YYYY-MM-DD"', 'pattern="\d{4}-\d{2}-\d{2}"']) ?>
+    </div>
+    <div class="steward-audit-field">
+        <?= $this->form->label(t('To'), 'to') ?>
+        <?= $this->form->text('to', $form, [], ['placeholder="YYYY-MM-DD"', 'pattern="\d{4}-\d{2}-\d{2}"']) ?>
+    </div>
 
     <div class="form-actions">
         <button type="submit" class="btn btn-blue"><?= t('Filter') ?></button>
@@ -60,11 +66,11 @@ $who = function ($id) use ($users) {
             <td><?= $this->text->e($who($row['subject_user_id'])) ?></td>
             <td class="steward-audit-switch"><?php if ((string) ($row['switch_id'] ?? '') !== ''): ?><a href="<?= $this->url->href('StewardAuditController', 'index', ['plugin' => 'Steward', 'switch_id' => (string) $row['switch_id']]) ?>" title="<?= $this->text->e((string) $row['switch_id']) ?>"><?= $this->text->e(mb_substr((string) $row['switch_id'], 0, 8)) ?></a><?php endif ?></td>
             <td><?= $this->text->e($row['ip'] ?? '') ?></td>
-            <td><?= $this->text->e($row['user_agent'] ?? '') ?></td>
+            <td class="steward-audit-agent"><?= $this->text->e($row['user_agent'] ?? '') ?></td>
             <td>
                 <?php if (is_array($details)): ?>
                     <?php foreach ($details as $key => $value): ?>
-                        <div><strong><?= $this->text->e((string) $key) ?>:</strong>
+                        <div><span class="steward-audit-key"><?= $this->text->e((string) $key) ?>:</span>
                         <?= $this->text->e(is_scalar($value) || $value === null ? (string) $value : json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?></div>
                     <?php endforeach ?>
                 <?php else: ?>
