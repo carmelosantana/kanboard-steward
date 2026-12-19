@@ -186,12 +186,7 @@ class StewardBrandingController extends BaseController
                 }
             }
 
-            if ($siteName !== $branding->siteName()) {
-                if (! $this->configModel->save(['steward_site_name' => $siteName])) {
-                    throw new RuntimeException('config save failed');
-                }
-                $audit->logInternal('settings.changed', $actorId, null, ['keys' => ['steward_site_name']]);
-            }
+            $branding->setSiteName($siteName);
         } catch (RuntimeException $e) {
             $this->flash->failure(t('Unable to save your settings.'));
             $this->redirectToShow();

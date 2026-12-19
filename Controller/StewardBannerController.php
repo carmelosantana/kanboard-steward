@@ -40,28 +40,11 @@ class StewardBannerController extends BaseController
             throw new AccessForbiddenException();
         }
 
-        $result = SettingsSchema::filterBanner($values, fn (string $value) => (int) $this->dateParser->getTimestamp($value));
-        if ($result['error'] !== null) {
-            $this->flash->failure($result['error']);
+        $error = $this->banner()->change($values, fn (string $value) => (int) $this->dateParser->getTimestamp($value));
+        if ($error !== null) {
+            $this->flash->failure($error);
             $this->redirectToShow();
             return;
-        }
-
-        $clean = $result['values'];
-        $before = $this->banner()->settings();
-        $changed = array_keys(array_diff_assoc($clean, $before));
-
-        if (! $this->configModel->save($clean)) {
-            $this->flash->failure(t('Unable to save your settings.'));
-            $this->redirectToShow();
-            return;
-        }
-        // Key names and the message length, never the text. Written after save() has closed its transaction.
-        if ($changed !== []) {
-            $this->container['stewardAudit']->logInternal('banner.changed', (int) $this->userSession->getId(), null, [
-                'keys' => $changed,
-                'message_length' => mb_strlen($clean['steward_banner_message'], 'UTF-8'),
-            ]);
         }
         $this->flash->success(t('Settings saved successfully.'));
         $this->redirectToShow();

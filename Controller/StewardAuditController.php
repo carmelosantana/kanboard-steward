@@ -4,6 +4,7 @@ namespace Kanboard\Plugin\Steward\Controller;
 use DateTimeImmutable;
 use Kanboard\Controller\BaseController;
 use Kanboard\Core\Controller\AccessForbiddenException;
+use Kanboard\Plugin\Steward\Model\AuditLog;
 
 /** Settings → Steward → Audit log. Admin only and read-only: index is the only action, so nothing can delete rows. */
 class StewardAuditController extends BaseController
@@ -67,11 +68,8 @@ class StewardAuditController extends BaseController
         return is_string($value) ? trim($value) : '';
     }
 
-    /** Start of the given Y-m-d day in the server timezone, or null when the value is not exactly such a date. */
     private function date(string $name): ?DateTimeImmutable
     {
-        $value = $this->param($name);
-        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
-        return $date !== false && $date->format('Y-m-d') === $value ? $date : null;
+        return AuditLog::day($this->param($name));
     }
 }

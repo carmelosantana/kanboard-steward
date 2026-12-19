@@ -4,6 +4,7 @@ namespace Kanboard\Plugin\Steward\Controller;
 use Kanboard\Controller\BaseController;
 use Kanboard\Core\Controller\AccessForbiddenException;
 use Kanboard\Plugin\Steward\Model\SettingsSchema;
+use Kanboard\Plugin\Steward\Model\SettingsWriter;
 
 /** Settings → Steward. Admin only; saves SettingsSchema keys and nothing else. */
 class StewardSettingsController extends BaseController
@@ -37,20 +38,7 @@ class StewardSettingsController extends BaseController
             throw new AccessForbiddenException();
         }
 
-        $clean = SettingsSchema::filter($values);
-        $defaults = SettingsSchema::defaults();
-        $changed = [];
-        foreach ($clean as $key => $value) {
-            if ((string) $this->configModel->get($key, $defaults[$key]) !== $value) {
-                $changed[] = $key;
-            }
-        }
-
-        if ($this->configModel->save($clean)) {
-            // Key names only, never values. Written after save() has closed its transaction.
-            if ($changed !== []) {
-                $this->container['stewardAudit']->logInternal('settings.changed', (int) $this->userSession->getId(), null, ['keys' => $changed]);
-            }
+        if ((new SettingsWriter($this->container))->save($values)) {
             $this->flash->success(t('Settings saved successfully.'));
         } else {
             $this->flash->failure(t('Unable to save your settings.'));
