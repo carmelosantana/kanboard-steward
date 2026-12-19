@@ -4,19 +4,14 @@ namespace Kanboard\Plugin\Steward\Controller;
 use Kanboard\Controller\BaseController;
 use Kanboard\Core\Controller\AccessForbiddenException;
 use Kanboard\Plugin\Steward\Model\FeatureGate;
-use Kanboard\Plugin\Steward\Model\Redactor;
-use Throwable;
+use Kanboard\Plugin\Steward\Model\TestEmail;
 
 /**
- * Settings → Email and Settings → Steward: "Send test email" (spec §6, Decisions 10 and 19). Sends synchronously
- * through the transport core's EmailJob would use, to the signed-in admin's own address only.
+ * Settings → Email and Settings → Steward: "Send test email" (spec §6, Decisions 10 and 19). TestEmail does the work;
+ * the access and CSRF checks are here.
  */
 class StewardTestEmailController extends BaseController
 {
-    public const COOLDOWN = 30;
-    public const METADATA_KEY = 'steward_test_email_at';
-    public const SUBJECT = 'Kanboard test email';
-
     public function send(): void
     {
         $result = $this->sendTestEmail();
@@ -54,73 +49,9 @@ class StewardTestEmailController extends BaseController
             throw new AccessForbiddenException();
         }
 
-        $userId = (int) $this->userSession->getId();
-        $user = $this->userModel->getById($userId);
-        $email = trim((string) ($user['email'] ?? ''));
-        if ($email === '') {
-            return ['ok' => false, 'message' => t('Add an email address to your profile first')];
-        }
-
-        $last = (int) $this->userMetadataModel->get($userId, self::METADATA_KEY, 0);
-        $now = time();
-        $wait = self::COOLDOWN - ($now - $last);
-        if ($wait > 0) {
-            return ['ok' => false, 'message' => t('Wait %d s before sending another test', $wait)];
-        }
-        // Before sending, so a slow or failed send still counts.
-        $this->userMetadataModel->save($userId, [self::METADATA_KEY => (string) $now]);
-
-        $transport = (string) $this->helper->mail->getMailTransport();
-        $ref = bin2hex(random_bytes(4));
-        $ok = true;
-        try {
-            $this->emailClient->getTransport($transport)->sendEmail(
-                $email,
-                (string) ($user['name'] ?: $user['username']),
-                self::SUBJECT,
-                $this->body(),
-                $this->emailClient->getAuthorName(),
-                $this->emailClient->getAuthorEmail()
-            );
-        } catch (Throwable $e) {
-            $ok = false;
-            $this->logger->error(sprintf('Steward test email ref %s via %s failed: %s', $ref, $transport, self::redact($e)));
-        }
-
-        $this->container['stewardAudit']->logInternal('email.test', $userId, null, ['transport' => $transport, 'ok' => $ok, 'ref' => $ref]);
-
-        // Core's SMTP and mail transports log failures instead of throwing, so "handed to" is all we know.
-        return [
-            'ok' => $ok,
-            'message' => $ok
-                ? t('Handed to %s without error — check your inbox', $transport)
-                : t('The test email failed (ref %s)', $ref),
-        ];
-    }
-
-    /** The exception chain's messages, credentials (and the configured SMTP login) redacted. */
-    private static function redact(Throwable $e): string
-    {
-        $redactor = new Redactor([MAIL_SMTP_USERNAME, MAIL_SMTP_PASSWORD]);
-        $parts = [];
-        for ($t = $e; $t !== null; $t = $t->getPrevious()) {
-            $parts[] = get_class($t).': '.$redactor->redact($t->getMessage());
-        }
-        return implode(' <- ', $parts);
-    }
-
-    private function body(): string
-    {
-        $branding = $this->container['stewardBranding'];
-        $site = $this->container['stewardFeatures']->isEnabled('branding') && $branding->siteName() !== ''
-            ? $branding->siteName()
-            : 'Kanboard';
-        $url = (string) $this->configModel->get('application_url', '');
-        $text = $this->helper->text;
-
-        return '<p>'.$text->e(t('This is a test email from %s.', $site)).'</p>'
-            .($url !== '' ? '<p>'.$text->e($url).'</p>' : '')
-            .'<p>'.$text->e(t('Sent at %s.', $this->helper->dt->datetime(time()))).'</p>';
+        $result = (new TestEmail($this->container))->sendToSelf();
+        // The page shows two states. A transport that reports nothing is not a failure; the message says it is unknown.
+        return ['ok' => $result['ok'] !== false, 'message' => $result['message']];
     }
 
     /** Back to core's Settings → Email when the button there asked for it, else Settings → Steward. */

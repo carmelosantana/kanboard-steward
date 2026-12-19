@@ -99,9 +99,10 @@ identifier no longer allow them.
 
 **Send test email** sends a short message straight through the active transport (not the queue) to the
 signed-in admin's own profile address; there is no recipient field. One send per admin per 30 seconds; the
-button is disabled when the profile has no email address. On success the flash says the message was handed to
-the transport without error (core's SMTP and mail transports log failures rather than raise them, so check
-your inbox). On failure it shows a generic message and a short reference; the detail goes to the server log
+button is disabled when the profile has no email address. A transport that reports its result (Resend 1.2 or
+later) gives a definite "accepted" or "failed". Core's SMTP and mail transports log a refused message and say
+nothing, so the result then reads "handed to" the transport, and your inbox or the server log has the answer.
+A failure shows a generic message and a short reference; the detail goes to the server log
 with credentials redacted (authorization headers, password/secret/token/key/user values, URL user info, SMTP
 AUTH lines and the configured SMTP username and password). Each send is audited as `email.test`.
 

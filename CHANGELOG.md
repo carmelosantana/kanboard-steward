@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Replaying an upgrade no longer fails on existing audit indexes or login link columns.
+- The test email no longer reports success when the transport refused it. With Resend 1.2.0 or later it says
+  whether the message was accepted. With a transport that does not report failures it says so.
 
 ## 1.4.1 — 2026-12-11
 
