@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.5.0 — Unreleased
+## 1.5.0 — 2026-12-19
 
 - With McpServer 0.7.0 or later, agents can read Steward's settings and audit log, set the site name and the
   announcement banner, switch five features, send a test email, and read and edit project pages. Publishing,
