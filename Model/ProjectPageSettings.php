@@ -108,15 +108,7 @@ class ProjectPageSettings extends Base
             }
         }
 
-        $row = ['updated_at' => time()];
-        foreach (self::COLUMNS as $name => $column) {
-            $value = $new[$name];
-            $row[$column] = match (true) {
-                is_bool($value) => $value ? 1 : 0,
-                is_array($value) => json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-                default => $value,
-            };
-        }
+        $row = self::row($new);
         // One row, one statement: a save is all or nothing.
         $table = $this->db->table(self::TABLE);
         $saved = $this->db->table(self::TABLE)->eq('project_id', $projectId)->exists()
@@ -137,6 +129,49 @@ class ProjectPageSettings extends Base
                 ['project_id' => $projectId, 'changes' => $changes]);
         }
         return [];
+    }
+
+    /**
+     * save() for a caller who may not publish: writes only the given values, and only while the page is private.
+     * The database decides that in the same statement, so a person publishing at that moment wins.
+     *
+     * @return array<string,string> field => message; `public` when the page is public; empty when saved
+     */
+    public function saveIfPrivate(int $projectId, array $values): array
+    {
+        $project = $this->projectModel->getById($projectId);
+        if (empty($project)) {
+            return ['form' => t('Unable to save your settings.')];
+        }
+        [$new, $errors] = $this->validate($values + $this->get($projectId), $project);
+        if ($errors !== []) {
+            return $errors;
+        }
+        $table = fn () => $this->db->table(self::TABLE)->eq('project_id', $projectId);
+        if (! $table()->exists()) {
+            // The column defaults are a private page. False means another save was first, which is as good.
+            $this->db->table(self::TABLE)->insert(['project_id' => $projectId]);
+        }
+        $saved = $table()->eq(self::COLUMNS['public'], 0)->update(self::row(array_intersect_key($new, $values)));
+        // update() also says yes when no row matched.
+        if ($this->storedPublic($projectId)) {
+            return ['public' => t('This page is public.')];
+        }
+        return $saved ? [] : ['form' => t('Unable to save your settings.')];
+    }
+
+    /** The given settings as columns. */
+    private static function row(array $values): array
+    {
+        $row = ['updated_at' => time()];
+        foreach ($values as $name => $value) {
+            $row[self::COLUMNS[$name]] = match (true) {
+                is_bool($value) => $value ? 1 : 0,
+                is_array($value) => json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                default => $value,
+            };
+        }
+        return $row;
     }
 
     /** @return array{0:array<string,mixed>,1:array<string,string>} cleaned values, errors */

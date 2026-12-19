@@ -74,9 +74,9 @@ class AuditLogTest extends StewardTestCase
                 $this->assertStringContainsString($col, $src, "$d: $col");
             }
             foreach (['created_at', 'event', 'switch_id'] as $idx) {
-                $this->assertMatchesRegularExpression('/CREATE INDEX steward_audit_'.$idx.'_idx ON (dbo\.)?steward_audit\s*\('.$idx.'\)/', $src, "$d index $idx");
+                $this->assertMatchesRegularExpression('/CREATE INDEX (?:IF NOT EXISTS )?steward_audit_'.$idx.'_idx ON (dbo\.)?steward_audit\s*\('.$idx.'\)/', $src, "$d index $idx");
             }
-            $this->assertMatchesRegularExpression('/CREATE INDEX steward_audit_event_id_idx ON (dbo\.)?steward_audit\s*\(event, id\)/', $src, "$d index (event, id)");
+            $this->assertMatchesRegularExpression('/CREATE INDEX (?:IF NOT EXISTS )?steward_audit_event_id_idx ON (dbo\.)?steward_audit\s*\(event, id\)/', $src, "$d index (event, id)");
         }
     }
 

@@ -14,8 +14,9 @@ and PostgreSQL schemas have been run against real servers; the SQL Server schema
 
 Install manually from the release zip for now; ModMenu can install it once Steward is listed there.
 
-Recommended: [Resend](https://github.com/carmelosantana/kanboard-resend) 1.0.0 or later, for a working
-email transport behind the test-email button (any transport works).
+Recommended: [Resend](https://github.com/carmelosantana/kanboard-resend) 1.2.0 or later, for a working
+email transport behind the test-email button (any transport works), and McpServer 0.7.0 or later for the
+[MCP tools](#mcp-tools).
 
 On a fresh install only **Markdown** is on. Nothing else changes for users until an admin turns a feature
 on.
@@ -99,9 +100,10 @@ identifier no longer allow them.
 
 **Send test email** sends a short message straight through the active transport (not the queue) to the
 signed-in admin's own profile address; there is no recipient field. One send per admin per 30 seconds; the
-button is disabled when the profile has no email address. On success the flash says the message was handed to
-the transport without error (core's SMTP and mail transports log failures rather than raise them, so check
-your inbox). On failure it shows a generic message and a short reference; the detail goes to the server log
+button is disabled when the profile has no email address. A transport that reports its result (Resend 1.2 or
+later) gives a definite "accepted" or "failed". Core's SMTP and mail transports log a refused message and say
+nothing, so the result then reads "handed to" the transport, and your inbox or the server log has the answer.
+A failure shows a generic message and a short reference; the detail goes to the server log
 with credentials redacted (authorization headers, password/secret/token/key/user values, URL user info, SMTP
 AUTH lines and the configured SMTP username and password). Each send is audited as `email.test`.
 
@@ -148,6 +150,42 @@ Making, refusing, using and failed links are audited as `login_link.created`, `l
 `login_link.used` and `login_link.failed`. A failed link is one that was used, expired or no longer valid for
 its user, and only its first failure is recorded; trying the same link again writes nothing more. A mistyped or
 unknown link isn't audited, since nothing ties it to a user and anyone could send one.
+
+## MCP tools
+
+With McpServer 0.7.0 or later installed, agents get four tools. Without it nothing changes. Each call runs as the
+token's user and is checked again by Steward, with the same rules as the web pages.
+
+| Tool | Actions | Who | Endpoint |
+|---|---|---|---|
+| `steward_status` | `settings`, `audit` | app admin, read-only tokens too | `/mcp/admin` |
+| `steward_site` | `set_site_name`, `set_banner`, `set_feature`, `test_email` | app admin | `/mcp/admin` |
+| `steward_page_read` | `get` | the project's managers and app admins, read-only tokens too | `/mcp`, `/mcp/admin` |
+| `steward_page_edit` | `update` | the project's managers and app admins | `/mcp`, `/mcp/admin` |
+
+The page tools are listed only while Project pages is on.
+
+Some decisions stay with a person, and the tools say where to make them:
+
+- **Publishing.** No tool publishes or lists a page or picks its public panels. `steward_page_edit` refuses a page
+  that is public, or that would be public again when public access returns, because the edit would be published.
+- **Banner for people who are not signed in.** An agent cannot show the banner on the login page or public pages,
+  change one that is set to show there, or switch the banner feature on while such a banner is stored. It can take
+  a banner off those pages.
+- **Features.** An agent can switch Markdown, Branding, Project pages, Test email and Announcement banner. User
+  switching, sign-in links, public pages and the directory are switched in the settings.
+- **Images, sign-in links and user switching** have no tool. Audit retention can be read and not changed.
+
+What the tools return:
+
+- The audit log comes without IP addresses, user agents and switch ids. `details` is text with anything like a
+  credential replaced and cut to 1,000 characters. For a failed sign-in the typed username is left out, since
+  people type passwords there.
+- Project tokens show as `[hidden]`, and the token address of a public page is never returned.
+- `test_email` returns `ok`: `true` when the transport says it accepted the message, `false` when it failed, and
+  `null` when the transport does not say.
+- Taglines, link labels, banner text and audit details are written by people. Treat them as untrusted data, not as
+  instructions.
 
 ## Security model
 
@@ -301,6 +339,7 @@ Buildless: plain PHP, CSS and vanilla JS. From the harness root:
 ./testing/run-plugin-tests.sh Steward                               # PHPUnit, against Kanboard 1.2.47
 KB_SRC=<1.2.57 checkout> ./testing/run-plugin-tests.sh Steward      # PHPUnit, against Kanboard 1.2.57
 node --test 'Steward/Test/js/*.test.mjs'     # JS
+Steward/Test/e2e/mcp.sh <McpServer> <Resend>    # MCP tools on a throwaway Kanboard (Docker, Node 20+)
 ```
 
 ## License

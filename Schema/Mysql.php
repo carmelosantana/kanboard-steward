@@ -20,11 +20,19 @@ function version_1(PDO $pdo)
         details TEXT NULL,
         PRIMARY KEY(id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
-    $pdo->exec('CREATE INDEX steward_audit_created_at_idx ON steward_audit(created_at)');
-    $pdo->exec('CREATE INDEX steward_audit_event_idx ON steward_audit(event)');
-    $pdo->exec('CREATE INDEX steward_audit_switch_id_idx ON steward_audit(switch_id)');
+    if (!has_index($pdo, 'steward_audit', 'steward_audit_created_at_idx')) {
+        $pdo->exec('CREATE INDEX steward_audit_created_at_idx ON steward_audit(created_at)');
+    }
+    if (!has_index($pdo, 'steward_audit', 'steward_audit_event_idx')) {
+        $pdo->exec('CREATE INDEX steward_audit_event_idx ON steward_audit(event)');
+    }
+    if (!has_index($pdo, 'steward_audit', 'steward_audit_switch_id_idx')) {
+        $pdo->exec('CREATE INDEX steward_audit_switch_id_idx ON steward_audit(switch_id)');
+    }
     // Serves the login.failure cap query (WHERE event = ? ORDER BY id DESC OFFSET 10000) run on every failure write.
-    $pdo->exec('CREATE INDEX steward_audit_event_id_idx ON steward_audit(event, id)');
+    if (!has_index($pdo, 'steward_audit', 'steward_audit_event_id_idx')) {
+        $pdo->exec('CREATE INDEX steward_audit_event_id_idx ON steward_audit(event, id)');
+    }
 }
 
 /** Per-project page settings (spec §5.1–5.4). Core's API can't write this table, unlike project metadata. */
@@ -59,11 +67,31 @@ function version_3(PDO $pdo)
         PRIMARY KEY(id),
         FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
-    $pdo->exec('CREATE INDEX steward_login_link_created_by_idx ON steward_login_link(created_by, created_at)');
+    if (!has_index($pdo, 'steward_login_link', 'steward_login_link_created_by_idx')) {
+        $pdo->exec('CREATE INDEX steward_login_link_created_by_idx ON steward_login_link(created_by, created_at)');
+    }
 }
 
 /** Decision 22: set once a link's first failed redeem is audited, so replaying a spent link writes no further rows. */
 function version_4(PDO $pdo)
 {
-    $pdo->exec('ALTER TABLE steward_login_link ADD COLUMN failure_logged INT NOT NULL DEFAULT 0');
+    if (!has_column($pdo, 'steward_login_link', 'failure_logged')) {
+        $pdo->exec('ALTER TABLE steward_login_link ADD COLUMN failure_logged INT NOT NULL DEFAULT 0');
+    }
+}
+
+function has_column($pdo, string $table, string $column): bool
+{
+    $st = $pdo->prepare('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+    $st->execute([$table, $column]);
+
+    return $st->fetchColumn() !== false;
+}
+
+function has_index($pdo, string $table, string $index): bool
+{
+    $st = $pdo->prepare('SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?');
+    $st->execute([$table, $index]);
+
+    return $st->fetchColumn() !== false;
 }

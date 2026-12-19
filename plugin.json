@@ -1,7 +1,7 @@
 {
     "name": "Steward",
     "description": "Admin tools, branding, Markdown and project pages for Kanboard.",
-    "version": "1.4.1",
+    "version": "1.5.0",
     "author": "Carmelo Santana",
     "homepage": "https://github.com/carmelosantana/kanboard-steward",
     "license": "MIT",
@@ -10,6 +10,7 @@
     "requires": [],
     "recommends": [
         { "plugin": "Harbor", "min_version": "2.3.0", "reason": "admin settings layout and theme tokens" },
-        { "plugin": "Resend", "min_version": "1.0.0", "reason": "a working email transport for the test-email button" }
+        { "plugin": "Resend", "min_version": "1.0.0", "reason": "a working email transport for the test-email button, which reports refused mail from 1.2.0" },
+        { "plugin": "McpServer", "min_version": "0.7.0", "reason": "lets agents read the audit log and manage branding and project pages" }
     ]
 }

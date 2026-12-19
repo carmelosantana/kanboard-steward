@@ -1,6 +1,7 @@
 <?php
 namespace Kanboard\Plugin\Steward\Model;
 
+use DateTimeImmutable;
 use Kanboard\Core\Base;
 use Throwable;
 
@@ -74,6 +75,13 @@ class AuditLog extends Base
             return false;
         }
         return $this->write($event, $actorId, $subjectId, $details, $switchId);
+    }
+
+    /** Start of the given Y-m-d day in the current timezone, or null when the value is not exactly such a date. */
+    public static function day(string $value): ?DateTimeImmutable
+    {
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        return $date !== false && $date->format('Y-m-d') === $value ? $date : null;
     }
 
     /** @param array{event?:string,user_id?:int|string,switch_id?:string,from?:int|string,to?:int|string} $filters */

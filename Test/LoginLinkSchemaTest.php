@@ -36,7 +36,7 @@ class LoginLinkSchemaTest extends StewardTestCase
             }
             $this->assertMatchesRegularExpression('/REFERENCES (dbo\.)?users\s*\(id\) ON DELETE CASCADE/', $src, "$d foreign key");
             $this->assertMatchesRegularExpression('/token_hash CHAR\(64\) NOT NULL UNIQUE/i', $src, "$d unique hash");
-            $this->assertMatchesRegularExpression('/CREATE INDEX steward_login_link_created_by_idx ON (dbo\.)?steward_login_link\s*\(created_by, created_at\)/', $src, "$d rate-limit index");
+            $this->assertMatchesRegularExpression('/CREATE INDEX (?:IF NOT EXISTS )?steward_login_link_created_by_idx ON (dbo\.)?steward_login_link\s*\(created_by, created_at\)/', $src, "$d rate-limit index");
         }
     }
 

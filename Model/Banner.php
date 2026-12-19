@@ -38,6 +38,33 @@ class Banner extends Base
         return $values;
     }
 
+    /**
+     * Checks and stores the whole banner and audits what changed. A switch left out of $values is off.
+     *
+     * @param array<string,mixed> $values SettingsSchema::BANNER keys
+     * @param callable(string):int $toTimestamp reads a start or end time, 0 when it can't
+     * @return ?string a translated error, with nothing written, or null
+     */
+    public function change(array $values, callable $toTimestamp): ?string
+    {
+        ['values' => $clean, 'error' => $error] = SettingsSchema::filterBanner($values, $toTimestamp);
+        if ($error !== null) {
+            return $error;
+        }
+        $changed = array_keys(array_diff_assoc($clean, $this->settings()));
+        if (! $this->configModel->save($clean)) {
+            return t('Unable to save your settings.');
+        }
+        // Key names and the message length, never the text. Written after save() has closed its transaction.
+        if ($changed !== []) {
+            $this->container['stewardAudit']->logInternal('banner.changed', (int) $this->userSession->getId(), null, [
+                'keys' => $changed,
+                'message_length' => mb_strlen($clean['steward_banner_message'], 'UTF-8'),
+            ]);
+        }
+        return null;
+    }
+
     /** First 16 hex of sha256(message|level|start|end): any edit of what or when gives a new version. */
     public function version(?array $settings = null): string
     {

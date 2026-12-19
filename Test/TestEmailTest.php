@@ -57,6 +57,17 @@ class StewardThrowingTransport implements ClientInterface
     }
 }
 
+/** Like Resend 1.2: never throws, and says how the last send ended. */
+class StewardReportingTransport extends StewardFakeTransport
+{
+    public static mixed $result = null;
+
+    public function lastResult(): mixed
+    {
+        return self::$result;
+    }
+}
+
 class TestEmailTest extends StewardTestCase
 {
     private const ADMIN = 1;
@@ -81,6 +92,7 @@ class TestEmailTest extends StewardTestCase
         $this->container['emailClient'] = $client;
         $this->container['emailClient']->setTransport('stewardfake', StewardFakeTransport::class);
         $this->container['emailClient']->setTransport('stewardthrow', StewardThrowingTransport::class);
+        $this->container['emailClient']->setTransport('stewardreport', StewardReportingTransport::class);
         $this->container['memoryCache']->flush();
         StewardFakeTransport::$sent = [];
         StewardThrowingTransport::$message = StewardThrowingTransport::DEFAULT;
@@ -209,7 +221,7 @@ class TestEmailTest extends StewardTestCase
 
         $this->allowNextSend();
         $result = json_decode($this->send(action: 'sendJson')->body(), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame(['ok' => true, 'message' => 'Handed to stewardfake without error — check your inbox'], $result);
+        $this->assertSame(['ok' => true, 'message' => 'Handed to stewardfake, which does not report failures. Check your inbox'], $result);
         $this->send();
         $this->assertMatchesRegularExpression('/^Wait (?:[1-9]|[12][0-9]|30) s before sending another test$/', $this->flash()['failure']);
         $this->assertCount(2, StewardFakeTransport::$sent);
@@ -286,14 +298,15 @@ class TestEmailTest extends StewardTestCase
         $this->assertSame('Kanboard test email', $mail['subject']);
         $this->assertSame('Ada Admin', $mail['recipientName']);
         $this->assertStringContainsString('Kanboard', $mail['html']);
-        $this->assertSame('Handed to stewardfake without error — check your inbox', $this->flash()['success'] ?? null);
+        $this->assertSame('Handed to stewardfake, which does not report failures. Check your inbox', $this->flash()['success'] ?? null);
 
         $rows = $this->auditRows();
         $this->assertCount(1, $rows);
         $this->assertSame(self::ADMIN, (int) $rows[0]['actor_user_id']);
         $details = json_decode($rows[0]['details'], true);
         $this->assertSame('stewardfake', $details['transport']);
-        $this->assertTrue($details['ok']);
+        // The transport neither threw nor reported: the outcome is unknown, not a success.
+        $this->assertNull($details['ok']);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{8}$/', $details['ref']);
 
         $this->assertStringContainsString('StewardSettingsController', $response->headers()['Location'] ?? '');
@@ -353,6 +366,42 @@ class TestEmailTest extends StewardTestCase
         foreach ($gone as $secret) {
             $this->assertStringNotContainsString($secret, $line);
             $this->assertStringNotContainsString($secret, (string) ($this->flash()['failure'] ?? ''));
+        }
+    }
+
+    // Kills: taking "no exception" for "sent" when the transport itself says the send was refused.
+    public function testSendTheTransportRefusedIsAFailure(): void
+    {
+        $this->container['configModel']->save(['mail_transport' => 'stewardreport']);
+        StewardReportingTransport::$result = ['ok' => false, 'http_status' => 403, 'error' => 'HTTP 403: password=hunter2 domain is not verified'];
+        foreach (['send', 'sendJson'] as $action) {
+            $this->allowNextSend();
+            $response = $this->send(action: $action);
+            $message = $action === 'send' ? ($this->flash()['failure'] ?? '') : json_decode($response->body(), true)['message'];
+            $this->assertMatchesRegularExpression('/^The test email failed \(ref [0-9a-f]{8}\)$/', $message);
+            $this->assertArrayNotHasKey('success', $this->flash());
+        }
+        $this->assertFalse(json_decode($response->body(), true)['ok']);
+        $this->assertSame([false, false], array_map(fn ($row) => json_decode($row['details'], true)['ok'], $this->auditRows()));
+        $logged = implode("\n", array_column($this->log->lines, 1));
+        $this->assertStringContainsString('via stewardreport failed: HTTP 403: password=[redacted] domain is not verified', $logged);
+    }
+
+    // Kills: calling an accepted send unknown, or reading anything but a real boolean as an answer.
+    public function testOnlyATransportThatReportsSuccessCountsAsAccepted(): void
+    {
+        $this->container['configModel']->save(['mail_transport' => 'stewardreport']);
+        $unknown = 'Handed to stewardreport, which does not report failures. Check your inbox';
+        foreach ([
+            [['ok' => true, 'http_status' => 200, 'error' => null], true, 'Accepted by stewardreport. Check your inbox'],
+            [null, null, $unknown],
+            [['ok' => 'yes'], null, $unknown],
+            ['sent', null, $unknown],
+        ] as $i => [$result, $audited, $message]) {
+            StewardReportingTransport::$result = $result;
+            $this->allowNextSend();
+            $this->assertSame(['ok' => true, 'message' => $message], json_decode($this->send(action: 'sendJson')->body(), true));
+            $this->assertSame($audited, json_decode($this->auditRows()[$i]['details'], true)['ok']);
         }
     }
 

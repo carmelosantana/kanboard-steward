@@ -54,6 +54,20 @@ class Branding extends Base
         return mb_substr(trim((string) $this->configModel->getOption('steward_site_name', '')), 0, self::SITE_NAME_MAX, 'UTF-8');
     }
 
+    /** Stores and audits the name when it differs; '' restores the default. Throws RuntimeException when the save fails. */
+    public function setSiteName(string $name): void
+    {
+        $name = self::cleanSiteName($name)
+            ?? throw new InvalidArgumentException(t('Site name is too long (max %d characters)', self::SITE_NAME_MAX));
+        if ($name === $this->siteName()) {
+            return;
+        }
+        if (! $this->configModel->save(['steward_site_name' => $name])) {
+            throw new RuntimeException('config save failed');
+        }
+        $this->container['stewardAudit']->logInternal('settings.changed', (int) $this->userSession->getId(), null, ['keys' => ['steward_site_name']]);
+    }
+
     /**
      * Stores a processed upload for $slot and points config at it. Throws RuntimeException when storage or
      * config fails; config and the old objects are then unchanged and any new object written is removed.

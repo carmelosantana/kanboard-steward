@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0 — 2026-12-19
+
+- With McpServer 0.7.0 or later, agents can read Steward's settings and audit log, set the site name and the
+  announcement banner, switch five features, send a test email, and read and edit project pages. Publishing,
+  banners for people who are not signed in, sign-in links and user switching stay with a person.
+- Replaying an upgrade no longer fails on existing audit indexes or login link columns.
+- The test email no longer reports success when the transport refused it. With Resend 1.2.0 or later it says
+  whether the message was accepted. With a transport that does not report failures it says so.
+
 ## 1.4.1 — 2026-12-11
 
 - Settings entries read **Steward · Settings** and **Steward · Audit log**.

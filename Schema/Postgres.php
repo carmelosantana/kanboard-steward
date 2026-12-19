@@ -19,11 +19,11 @@ function version_1(PDO $pdo)
         user_agent VARCHAR(255) NULL,
         details TEXT NULL
     )');
-    $pdo->exec('CREATE INDEX steward_audit_created_at_idx ON steward_audit(created_at)');
-    $pdo->exec('CREATE INDEX steward_audit_event_idx ON steward_audit(event)');
-    $pdo->exec('CREATE INDEX steward_audit_switch_id_idx ON steward_audit(switch_id)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS steward_audit_created_at_idx ON steward_audit(created_at)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS steward_audit_event_idx ON steward_audit(event)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS steward_audit_switch_id_idx ON steward_audit(switch_id)');
     // Serves the login.failure cap query (WHERE event = ? ORDER BY id DESC OFFSET 10000) run on every failure write.
-    $pdo->exec('CREATE INDEX steward_audit_event_id_idx ON steward_audit(event, id)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS steward_audit_event_id_idx ON steward_audit(event, id)');
 }
 
 /** Per-project page settings (spec §5.1–5.4). Core's API can't write this table, unlike project metadata. */
@@ -54,11 +54,21 @@ function version_3(PDO $pdo)
         expires_at BIGINT NOT NULL,
         used_at BIGINT NULL
     )');
-    $pdo->exec('CREATE INDEX steward_login_link_created_by_idx ON steward_login_link(created_by, created_at)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS steward_login_link_created_by_idx ON steward_login_link(created_by, created_at)');
 }
 
 /** Decision 22: set once a link's first failed redeem is audited, so replaying a spent link writes no further rows. */
 function version_4(PDO $pdo)
 {
-    $pdo->exec('ALTER TABLE steward_login_link ADD COLUMN failure_logged INTEGER NOT NULL DEFAULT 0');
+    if (!has_column($pdo, 'steward_login_link', 'failure_logged')) {
+        $pdo->exec('ALTER TABLE steward_login_link ADD COLUMN failure_logged INTEGER NOT NULL DEFAULT 0');
+    }
+}
+
+function has_column($pdo, string $table, string $column): bool
+{
+    $st = $pdo->prepare('SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND column_name = ?');
+    $st->execute([$table, $column]);
+
+    return $st->fetchColumn() !== false;
 }
