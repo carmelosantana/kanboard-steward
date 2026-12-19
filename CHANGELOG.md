@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Replaying an upgrade no longer fails on existing audit indexes or login link columns.
+
 ## 1.4.1 — 2026-12-11
 
 - Settings entries read **Steward · Settings** and **Steward · Audit log**.
