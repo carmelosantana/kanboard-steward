@@ -847,4 +847,62 @@ class ProjectPageSettingsTest extends StewardTestCase
     {
         $this->assertStringNotContainsString('StewardProjectSettingsController', $this->sidebar());
     }
+
+    /** The settings as an agent's edit sees them when $between happens right after its read. */
+    private function racing(callable $between): ProjectPageSettings
+    {
+        return new class($this->container, $between) extends ProjectPageSettings {
+            public function __construct($container, private $between)
+            {
+                parent::__construct($container);
+            }
+
+            public function get(int $projectId): array
+            {
+                $read = parent::get($projectId);
+                $between = $this->between;
+                $this->between = fn () => null;
+                $between();
+                return $read;
+            }
+        };
+    }
+
+    private function pageRow(int $projectId): array
+    {
+        return $this->container['db']->table(ProjectPageSettings::TABLE)->eq('project_id', $projectId)->findOne();
+    }
+
+    /** Catches: an edit that goes public, or takes the page down again, because a person published it meanwhile. */
+    public function testSaveIfPrivateLosesToAPersonWhoPublishes(): void
+    {
+        $id = $this->container['projectModel']->create(['name' => 'Race']);
+        $this->container['projectModel']->enablePublicAccess($id);
+        $settings = new ProjectPageSettings($this->container);
+        $this->assertSame([], $settings->save($id, ['tagline' => 'Reviewed']));
+        $errors = $this->racing(fn () => $this->assertSame([], $settings->save($id, ['public' => true])))
+            ->saveIfPrivate($id, ['tagline' => 'Not reviewed']);
+        $this->assertArrayHasKey('public', $errors);
+        $this->assertSame(['Reviewed', true], [$settings->get($id)['tagline'], $settings->get($id)['public']]);
+    }
+
+    /** Catches: fields nobody sent written back from an old read, and a first save lost to another one. */
+    public function testSaveIfPrivateWritesOnlyWhatItWasGiven(): void
+    {
+        $id = $this->container['projectModel']->create(['name' => 'Race']);
+        $settings = new ProjectPageSettings($this->container);
+        $other = fn () => $this->assertSame([], $settings->save($id, ['panels' => ['board'], 'show_names' => true]));
+        $this->assertSame([], $this->racing($other)->saveIfPrivate($id, ['tagline' => 'Mine']));
+        $page = $settings->get($id);
+        $this->assertSame(['Mine', ['board'], true], [$page['tagline'], $page['panels'], $page['show_names']]);
+        // The same values again change no row on MySQL, which is still a save.
+        $this->assertSame([], $settings->saveIfPrivate($id, ['tagline' => 'Mine']));
+        $this->assertGreaterThan(0, (int) $this->pageRow($id)['updated_at']);
+
+        $new = $this->container['projectModel']->create(['name' => 'New']);
+        $this->assertSame([], $settings->saveIfPrivate($new, ['links' => [['label' => 'Docs', 'url' => 'https://example.test/']]]));
+        $this->assertSame(ProjectPageSettings::DEFAULT_PANELS, $settings->get($new)['panels']);
+        $this->assertSame('Docs', $settings->get($new)['links'][0]['label']);
+        $this->assertArrayHasKey('tagline', $settings->saveIfPrivate($new, ['tagline' => "two\nlines"]));
+    }
 }

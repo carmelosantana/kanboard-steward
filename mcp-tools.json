@@ -25,7 +25,7 @@
         {
             "name": "steward_site",
             "title": "Steward site admin",
-            "description": "Steward: set the site name, set the announcement banner, turn a feature on or off, or send a test email to your own address. The site name also shows on the login page, and the banner shows to every signed-in user at once. Banner fields you leave out keep their value, and an empty message hides the banner. App admin only. In Settings > Steward a person puts a banner on the login or public pages, uploads the logo, and controls sign-in links, user switching and public pages.",
+            "description": "Steward: set the site name, set the announcement banner, turn a feature on or off, or send a test email to your own address. The site name also shows on the login and public pages, and the banner shows to every signed-in user at once. Banner fields you leave out keep their value, and an empty message hides the banner. App admin only. In Settings > Steward a person puts a banner on the login or public pages, uploads the logo, and controls sign-in links, user switching and public pages.",
             "profiles": ["admin"],
             "annotations": {"readOnlyHint": false},
             "argumentSchemas": {

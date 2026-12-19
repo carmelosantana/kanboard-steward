@@ -25,15 +25,15 @@ class McpPages extends McpHandlers
             throw new InvalidArgumentException('Send at least one of '.implode(', ', self::FIELDS).'.');
         }
         $settings = new ProjectPageSettings($this->container);
-        // The stored switch, not get(): with core public access off the page is hidden, but it returns with that access.
-        if ($settings->storedPublic((int) $project['id'])) {
-            throw new InvalidArgumentException('This page is public, or will be again when public access returns, so an edit would publish. A person edits it at '
-                .$this->settingsUrl($project));
-        }
         if (isset($values['links'])) {
             $values['links'] = array_map(self::parseLink(...), $values['links']);
         }
-        $errors = $settings->save((int) $project['id'], $values);
+        // The stored switch, not get(): with core public access off the page is hidden, but it returns with that access.
+        $errors = $settings->storedPublic((int) $project['id']) ? ['public' => true] : $settings->saveIfPrivate((int) $project['id'], $values);
+        if (isset($errors['public'])) {
+            throw new InvalidArgumentException('This page is public, or will be again when public access returns, so an edit would publish. A person edits it at '
+                .$this->settingsUrl($project));
+        }
         if ($errors !== []) {
             throw new InvalidArgumentException(implode('. ', $errors).'.');
         }
