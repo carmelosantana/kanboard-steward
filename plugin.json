@@ -10,7 +10,7 @@
     "requires": [],
     "recommends": [
         { "plugin": "Harbor", "min_version": "2.3.0", "reason": "admin settings layout and theme tokens" },
-        { "plugin": "Resend", "min_version": "1.2.0", "reason": "a working email transport for the test-email button" },
+        { "plugin": "Resend", "min_version": "1.0.0", "reason": "a working email transport for the test-email button, which reports refused mail from 1.2.0" },
         { "plugin": "McpServer", "min_version": "0.7.0", "reason": "lets agents read the audit log and manage branding and project pages" }
     ]
 }
