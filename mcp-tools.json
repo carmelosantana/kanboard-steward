@@ -1,0 +1,80 @@
+{
+    "plugin": "Steward",
+    "version": "1.5.0",
+    "tools": [
+        {
+            "name": "steward_status",
+            "title": "Steward settings and audit log",
+            "description": "Steward: read this Kanboard's admin settings or search its audit log. The settings action lists which features are on, the site name and the announcement banner. The audit action lists sign-ins, user switches, settings changes and public page changes, newest first, without IP addresses or browsers. It changes nothing, and only an app admin may call it. Sign-in links and user switching are not available to agents.",
+            "profiles": ["admin"],
+            "readTokens": true,
+            "annotations": {"readOnlyHint": true},
+            "argumentSchemas": {
+                "event": {"type": "string", "maxLength": 100, "description": "Exact event name, from events in an earlier result."},
+                "user_id": {"type": "integer", "minimum": 1, "maximum": 2147483647, "description": "Rows where this user acted or was acted on."},
+                "start_date": {"type": "string", "maxLength": 10, "description": "First day, YYYY-MM-DD, in your Kanboard timezone."},
+                "end_date": {"type": "string", "maxLength": 10, "description": "Last day, inclusive, YYYY-MM-DD."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Rows to return. Default 25."},
+                "offset": {"type": "integer", "minimum": 0, "maximum": 2147483647, "description": "next_offset from the previous result."}
+            },
+            "actions": [
+                {"name": "settings", "handler": "readSettings", "params": {"required": [], "optional": []}, "errors": []},
+                {"name": "audit", "handler": "readAudit", "params": {"required": [], "optional": ["event", "user_id", "start_date", "end_date", "limit", "offset"]}, "errors": []}
+            ]
+        },
+        {
+            "name": "steward_site",
+            "title": "Steward site admin",
+            "description": "Steward: set the site name, set the announcement banner, turn a feature on or off, or send a test email to your own address. The site name also shows on the login page, and the banner shows to every signed-in user at once. Banner fields you leave out keep their value, and an empty message hides the banner. App admin only. In Settings > Steward a person puts a banner on the login or public pages, uploads the logo, and controls sign-in links, user switching and public pages.",
+            "profiles": ["admin"],
+            "annotations": {"readOnlyHint": false},
+            "argumentSchemas": {
+                "site_name": {"type": "string", "maxLength": 60, "description": "Empty restores the default name."},
+                "message": {"type": "string", "maxLength": 500, "description": "One line. Supports *emphasis*, **strong**, `code` and [text](https://...) links."},
+                "level": {"type": "string", "enum": ["info", "warning"]},
+                "start": {"type": "string", "maxLength": 32, "description": "ISO 8601 with offset. Empty means no start limit."},
+                "end": {"type": "string", "maxLength": 32, "description": "ISO 8601 with offset. Empty means no end."},
+                "dismissible": {"type": "boolean"},
+                "show_on_login": {"type": "boolean", "description": "Only false works: a person turns this on."},
+                "show_on_public": {"type": "boolean", "description": "Only false works: a person turns this on."},
+                "feature": {"type": "string", "enum": ["markdown", "branding", "project_pages", "test_email", "banner"]},
+                "enabled": {"type": "boolean"}
+            },
+            "actions": [
+                {"name": "set_site_name", "handler": "setSiteName", "params": {"required": ["site_name"], "optional": []}, "errors": []},
+                {"name": "set_banner", "handler": "setBanner", "params": {"required": [], "optional": ["message", "level", "start", "end", "dismissible", "show_on_login", "show_on_public"]}, "errors": []},
+                {"name": "set_feature", "handler": "setFeature", "params": {"required": ["feature", "enabled"], "optional": []}, "errors": []},
+                {"name": "test_email", "handler": "sendTestEmail", "params": {"required": [], "optional": []}, "errors": []}
+            ]
+        },
+        {
+            "name": "steward_page_read",
+            "title": "Steward project page settings",
+            "description": "Steward: get one project's page settings, with its tagline, links, panels and whether the page is public or listed in the directory. Use it before steward_page_edit. Needs project manager or app admin. The private public-page address is never returned. A person publishes or lists the page and picks its public panels at settings_url.",
+            "profiles": ["full", "admin"],
+            "readTokens": true,
+            "annotations": {"readOnlyHint": true},
+            "argumentSchemas": {"project_id": {"type": "integer", "minimum": 1, "maximum": 2147483647}},
+            "actions": [
+                {"name": "get", "handler": "readPage", "params": {"required": ["project_id"], "optional": []}, "errors": []}
+            ]
+        },
+        {
+            "name": "steward_page_edit",
+            "title": "Steward project page editor",
+            "description": "Steward: update a project page's tagline, links and the panels members see on Project Home. Fields you leave out keep their value, and a list replaces the whole list. Needs project manager or app admin. It refuses a page that is public, or that becomes public again when public access returns, because the edit would be published. A person edits those pages at settings_url from steward_page_read.",
+            "profiles": ["full", "admin"],
+            "annotations": {"readOnlyHint": false},
+            "argumentSchemas": {
+                "project_id": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+                "tagline": {"type": "string", "maxLength": 160, "description": "Plain text on one line."},
+                "links": {"type": "array", "items": {"type": "string", "maxLength": 2100}, "maxItems": 5, "description": "Each as Label | https://example.org. Labels up to 40 characters."},
+                "panels": {"type": "array", "items": {"type": "string", "maxLength": 20}, "maxItems": 7, "description": "In order, from header, description, progress, board, activity, completed, files."}
+            },
+            "actions": [
+                {"name": "update", "handler": "updatePage", "params": {"required": ["project_id"], "optional": ["tagline", "links", "panels"]}, "errors": []}
+            ]
+        }
+    ],
+    "errors": {}
+}

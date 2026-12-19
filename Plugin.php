@@ -11,6 +11,8 @@ use Kanboard\Plugin\Steward\Model\Branding;
 use Kanboard\Plugin\Steward\Model\FeatureFlags;
 use Kanboard\Plugin\Steward\Model\FeatureGate;
 use Kanboard\Plugin\Steward\Model\LoginLinks;
+use Kanboard\Plugin\Steward\Model\McpAdmin;
+use Kanboard\Plugin\Steward\Model\McpPages;
 use Kanboard\Plugin\Steward\Model\SwitchGuard;
 use Kanboard\Plugin\Steward\Model\SwitchService;
 use Kanboard\Plugin\Steward\Subscriber\LoginSubscriber;
@@ -237,10 +239,38 @@ class Plugin extends Base
         ]);
     }
 
+    /** Called by McpServer when it is installed; see mcp-tools.json. Each handler checks who is asking. */
+    public function getMcpHandlers(): array
+    {
+        $admin = new McpAdmin($this->container);
+        $pages = new McpPages($this->container);
+        return [
+            'readSettings' => $admin->settings(...),
+            'readAudit' => $admin->audit(...),
+            'setSiteName' => $admin->setSiteName(...),
+            'setBanner' => $admin->setBanner(...),
+            'setFeature' => $admin->setFeature(...),
+            'sendTestEmail' => $admin->sendTestEmail(...),
+            'readPage' => $pages->read(...),
+            'updatePage' => $pages->update(...),
+        ];
+    }
+
+    /** FeatureGate sees Steward's own routes only, never /mcp, so the same refusal is repeated here and in McpHandlers. */
+    public function isMcpProviderEnabled(): bool
+    {
+        return ! $this->container['stewardAcl']->isBroken();
+    }
+
+    public function isMcpToolEnabled(string $tool): bool
+    {
+        return ! str_starts_with($tool, 'steward_page_') || $this->container['stewardFeatures']->isEnabled('project_pages');
+    }
+
     public function getPluginName(): string        { return 'Steward'; }
     public function getPluginDescription(): string { return t('Admin tools, branding, Markdown and project pages for Kanboard.'); }
     public function getPluginAuthor(): string      { return 'Carmelo Santana'; }
-    public function getPluginVersion(): string     { return '1.4.1'; }
+    public function getPluginVersion(): string     { return '1.5.0'; }
     public function getPluginHomepage(): string    { return 'https://github.com/carmelosantana/kanboard-steward'; }
     public function getCompatibleVersion(): string { return '>=1.2.47'; }
 }
