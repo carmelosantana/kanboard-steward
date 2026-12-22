@@ -15,9 +15,10 @@ class StewardTextHelper extends TextHelper
      *
      * @param  string|null $text
      * @param  boolean     $isPublicLink
+     * @param  int         $projectId    Added to core in Kanboard 1.2.59; public links are scoped by token here.
      * @return string
      */
-    public function markdown($text, $isPublicLink = false)
+    public function markdown($text, $isPublicLink = false, $projectId = 0)
     {
         $token = null;
         if ($isPublicLink) {

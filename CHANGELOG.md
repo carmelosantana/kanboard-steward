@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.1 — 2026-12-22
+
+- Works on Kanboard 1.2.59 and newer. Core added a `$projectId` argument to `TextHelper::markdown()`, and the
+  old override stopped every page that renders Markdown with a fatal error. Older Kanboard releases are unaffected.
+
 ## 1.5.0 — 2026-12-19
 
 - With McpServer 0.7.0 or later, agents can read Steward's settings and audit log, set the site name and the
